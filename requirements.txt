@@ -1,0 +1,13 @@
+# pin exact versions once the team agrees (pip freeze > requirements.txt)
+pandas
+numpy
+scikit-learn
+xgboost
+lightgbm
+catboost
+optuna
+shap
+lime
+pyyaml
+joblib
+matplotlib

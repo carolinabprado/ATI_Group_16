@@ -1,0 +1,43 @@
+# Every choice that can change without editing code lives here.
+
+seed: 42
+
+data:
+  train: "data/raw/train.csv"
+  test: "data/raw/test.csv"
+  customers: "data/raw/clientes.csv"        # optional, joined on customer_id
+  id_column: "ID"
+  customer_column: "customer_id"
+  date_column: "purchase_date"
+  target_classification: "repeat_purchase_90d"
+  target_regression: "spend_next_90d"        # NEVER used as a feature for classification
+  drop_columns: []                           # e.g. random_noise, if EDA confirms it is useless
+
+cleaning:
+  # TODO (EDA): validity rules, duplicate handling, category fixes
+  validity_rules: {}
+
+cv:
+  # TODO (team decision): the test set holds LATER purchases -> consider a time-aware
+  # and/or customer-grouped split instead of plain stratified k-fold
+  strategy: "stratified_kfold"
+  n_splits: 5
+
+classification:
+  metric: "roc_auc"                          # TODO: agree on the metric (Kaggle metric?)
+  threshold: 0.5                             # decision threshold for "will return"
+  model:
+    type: "xgboost"
+    params: {}
+
+regression:
+  metric: "rmse"                             # report RMSE, MAE and R2
+  model:
+    type: "xgboost"
+    params: {}
+
+paths:
+  models: "models/"
+  submission: "outputs/submissions/submission.csv"
+  regression_predictions: "outputs/submissions/regression_predictions.csv"
+  figures: "outputs/figures/"
