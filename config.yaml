@@ -11,11 +11,57 @@ data:
   date_column: "purchase_date"
   target_classification: "repeat_purchase_90d"
   target_regression: "spend_next_90d"        # NEVER used as a feature for classification
-  drop_columns: []                           # e.g. random_noise, if EDA confirms it is useless
+  # Feature selection, applied AFTER cleaning (cleaning needs these columns for its identities).
+  # Same list for train, validation, test and client input. Evidence: notebooks/01_eda_cleaning.ipynb, sections 9, 13, 14.
+  drop_columns:
+    - random_noise                                   # pure noise
+    - Total Bruto                                    # copies: formulas of Total a Pagar and the discounts
+    - Total Liquido
+    - Total Imp_
+    - commercial_zone                                # almost constant / no link to repeat
+    - warehouse
+    - document_series
+    - street                                         # about one value per customer (ID-like, leakage risk)
+    - address
+    - company_name
+    - postal_code
+    - city
 
 cleaning:
-  # TODO (EDA): validity rules, duplicate handling, category fixes
-  validity_rules: {}
+  # Found in notebooks/01_eda_cleaning.ipynb (verdict table at the end). Used by src/cleaning.py.
+  empty_row_marker: "Total Bruto"           # TRAIN ONLY: rows where this is missing have no features at all
+  duplicate_ignore_columns: ["ID", "random_noise"]   # TRAIN ONLY: duplicate = identical in all other columns
+  sign_flip_columns: ["spend_365d"]          # negative amount, |value| is consistent -> abs()
+  columns:                                   # roles used by the identity checks / repairs
+    count: "prior_purchase_count"
+    total: "prior_total_spend"
+    mean: "prior_mean_purchase_value"
+    max: "prior_max_purchase_value"
+    tenure: "customer_tenure_days"
+    days_since_last: "days_since_previous_purchase"
+    mean_gap: "prior_mean_gap_days"
+    spend_180: "spend_180d"
+    spend_365: "spend_365d"
+    count_180: "purchase_count_180d"
+    count_365: "purchase_count_365d"
+  validity_rules:                            # violation -> NaN (max 100000000 catches the 1e9 placeholder)
+    "Total a Pagar": {min: 0}
+    "Total Bruto": {min: 0}
+    "Total Liquido": {min: 0}
+    "Total Imp_": {min: 0}
+    "Total Portes": {min: 0}
+    "Total Desc_ Global": {min: 0}
+    "Total Desc_ Linha": {min: 0}
+    "Custo": {min: 0}
+    "N_ Detalhes": {min: 1}
+    invoice_count_current_purchase: {min: 1}
+    customer_tenure_days: {min: 0}
+    prior_purchase_count: {min: 0}
+    prior_total_spend: {min: 0}
+    prior_mean_purchase_value: {min: 0, max: 100000000}
+    days_since_previous_purchase: {min: 0}
+    prior_mean_gap_days: {min: 0}
+    spend_365d: {min: 0, max: 100000000}
 
 cv:
   # TODO (team decision): the test set holds LATER purchases -> consider a time-aware

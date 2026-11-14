@@ -1,0 +1,31 @@
+dataset,step,column,rows
+train,empty row dropped (train only),Total Bruto,65
+train,duplicate row dropped (train only),-,0
+train,sign flip -> abs(),spend_365d,15
+train,invalid value -> NaN,prior_mean_purchase_value,32
+train,invalid value -> NaN,days_since_previous_purchase,16
+train,invalid value -> NaN,prior_mean_gap_days,16
+train,invalid value -> NaN,spend_365d,15
+train,spend_365d > prior_total_spend -> NaN,spend_365d,40
+train,prior_max > prior_total_spend -> NaN,prior_max_purchase_value,45
+train,recomputed = total / count,prior_mean_purchase_value,272
+train,recomputed (1 prior purchase: = tenure),days_since_previous_purchase,22
+train,recomputed = tenure - gap*(count-1),days_since_previous_purchase,179
+train,recomputed = (tenure - days_since_last)/(count-1),prior_mean_gap_days,203
+train,recomputed = 0 (no purchase in 365d),spend_365d,33
+train,recomputed = prior_total_spend (all purchases in 365d),spend_365d,60
+train,recomputed = spend_180d (same purchases as 180d),spend_365d,12
+test,sign flip -> abs(),spend_365d,2
+test,invalid value -> NaN,prior_mean_purchase_value,4
+test,invalid value -> NaN,days_since_previous_purchase,2
+test,invalid value -> NaN,prior_mean_gap_days,2
+test,invalid value -> NaN,spend_365d,2
+test,spend_365d > prior_total_spend -> NaN,spend_365d,7
+test,prior_max > prior_total_spend -> NaN,prior_max_purchase_value,6
+test,recomputed = total / count,prior_mean_purchase_value,41
+test,recomputed (1 prior purchase: = tenure),days_since_previous_purchase,1
+test,recomputed = tenure - gap*(count-1),days_since_previous_purchase,31
+test,recomputed = (tenure - days_since_last)/(count-1),prior_mean_gap_days,32
+test,recomputed = 0 (no purchase in 365d),spend_365d,1
+test,recomputed = prior_total_spend (all purchases in 365d),spend_365d,3
+test,recomputed = spend_180d (same purchases as 180d),spend_365d,1

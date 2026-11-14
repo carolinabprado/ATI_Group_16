@@ -11,3 +11,7 @@ lime
 pyyaml
 joblib
 matplotlib
+seaborn
+scipy
+statsmodels
+jupyter

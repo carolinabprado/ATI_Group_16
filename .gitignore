@@ -12,3 +12,7 @@ models/*
 outputs/**/*.csv
 outputs/figures/*
 !outputs/**/.gitkeep
+
+# cleaned data is re-created by `python main.py clean`
+data/processed/*
+!data/processed/.gitkeep

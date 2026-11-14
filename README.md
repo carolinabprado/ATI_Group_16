@@ -45,6 +45,15 @@ python main.py client --input new_purchase.json
 
 (On Windows use the same commands; `python3` may be `python`.)
 
+## Data exploration and cleaning
+
+`notebooks/01_eda_cleaning.ipynb` documents every finding and decision (verdict table in section 14).
+The rules live in `config.yaml` (`cleaning:`) and are applied by `src/cleaning.py`:
+
+- 65 empty train rows are dropped (train only; test rows are never dropped).
+- 1e9 placeholders, sign flips, inflated values and impossible `-4` day gaps are repaired with exact identities between columns, or set to NaN when no identity exists.
+- Columns we do not model on are listed in `data.drop_columns` in `config.yaml` and removed by `src.data.drop_columns` after cleaning. `customer_type` in `clientes.csv` is empty and dropped.
+
 ## Results
 
 | Task | Model | CV score | Kaggle / test |
