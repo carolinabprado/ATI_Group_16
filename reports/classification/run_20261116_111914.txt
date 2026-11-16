@@ -1,0 +1,148 @@
+Run: 20261116_111914
+metrics:
+- roc_auc
+- accuracy
+- balanced_accuracy
+- f1
+- precision
+- recall
+selection_metric: roc_auc
+threshold: 0.5
+evaluate_holdout: false
+scoreboard: reports/classification_runs.csv
+reports_dir: reports/classification
+preprocessing:
+  encoder: onehot
+  scaler: standard
+  min_frequency: 20
+  missing_indicators: false
+  numeric_features:
+  - Total a Pagar
+  - Total Portes
+  - Total Desc_ Global
+  - Total Desc_ Linha
+  - Custo
+  - N_ Detalhes
+  - invoice_count_current_purchase
+  - days_since_previous_purchase
+  - customer_tenure_days
+  - prior_purchase_count
+  - prior_total_spend
+  - prior_mean_purchase_value
+  - prior_std_purchase_value
+  - prior_min_purchase_value
+  - prior_max_purchase_value
+  - prior_mean_gap_days
+  - prior_std_gap_days
+  - purchase_count_30d
+  - spend_30d
+  - purchase_count_90d
+  - spend_90d
+  - purchase_count_180d
+  - spend_180d
+  - purchase_count_365d
+  - spend_365d
+  - purchase_month
+  - purchase_weekday
+  - overdue_ratio
+  - spend_trend_90_365
+  - count_trend_90_365
+  - value_vs_mean
+  - margin_share
+  - discount_share
+  - years_as_customer
+  categorical_features:
+  - payment_type
+  - salesperson
+  - transport_method
+  - country_or_region
+  - commercial_region
+  - island
+feature_selection:
+  enabled: false
+  method: vote
+  min_votes: 2
+  k: 15
+  threshold: mean
+  random_state: 42
+model:
+  type: random_forest
+  params:
+    n_estimators: 300
+    min_samples_leaf: 5
+    random_state: 42
+    n_jobs: -1
+tuning:
+  enabled: true
+  n_trials: 30
+  n_splits: 3
+  search_space:
+    model__n_estimators:
+      type: int
+      low: 200
+      high: 800
+    model__max_depth:
+      type: int
+      low: 4
+      high: 20
+    model__min_samples_leaf:
+      type: int
+      low: 1
+      high: 30
+    model__max_features:
+      type: categorical
+      choices:
+      - sqrt
+      - log2
+============================================================
+
+Nested CV (honest score of the tuning) (5 time-ordered folds, selection metric: roc_auc)
+
+ fold  train  validation   gap  roc_auc  accuracy  balanced_accuracy    f1  precision  recall  inner_best  model__n_estimators  model__max_depth  model__min_samples_leaf model__max_features
+    1  0.825       0.773 0.052    0.773     0.731              0.714 0.782      0.771   0.792       0.724                  331                 4                        2                sqrt
+    2  0.793       0.783 0.010    0.783     0.711              0.704 0.747      0.711   0.786       0.758                  293                 4                       26                log2
+    3  0.858       0.762 0.096    0.762     0.694              0.684 0.738      0.712   0.765       0.785                  310                 9                       16                sqrt
+    4  0.900       0.809 0.091    0.809     0.710              0.704 0.743      0.726   0.760       0.780                  392                14                       10                sqrt
+    5  0.856       0.788 0.068    0.788     0.720              0.720 0.736      0.697   0.780       0.793                  310                 9                       16                sqrt
+
+                   mean   std
+roc_auc           0.783 0.018
+accuracy          0.713 0.014
+balanced_accuracy 0.705 0.014
+f1                0.749 0.019
+precision         0.724 0.029
+recall            0.776 0.014
+
+roc_auc: train-validation gap mean = +0.063
+
+Tuning on the whole development set (30 Optuna trials, metric: roc_auc)
+Best hyperparameters: {'model__n_estimators': 664, 'model__max_depth': 18, 'model__min_samples_leaf': 6, 'model__max_features': 'log2'}
+Best mean CV score:   0.791  (the maximum over all trials -- optimistic)
+
+Top 5 trials:
+ trial  mean roc_auc  model__max_depth model__max_features  model__min_samples_leaf  model__n_estimators   std
+    23         0.791                18                log2                        6                  664 0.019
+    22         0.791                20                log2                        8                  775 0.021
+    13         0.791                19                log2                        8                  775 0.022
+    14         0.791                20                log2                        8                  617 0.022
+    28         0.791                12                log2                       10                  707 0.021
+
+Optimism check (nested CV):
+  tuning score inside the outer folds (inner_best) mean = 0.768
+  honest score on the outer folds (validation)     mean = 0.783
+  optimism = -0.015   -> report the honest one
+
+Out-of-fold predictions, development set (validated rows only) (threshold 0.5):
+
+        predicted 0  predicted 1
+true 0         1224          704
+true 1          532         1850
+
+              precision    recall  f1-score   support
+
+           0       0.70      0.63      0.66      1928
+           1       0.72      0.78      0.75      2382
+
+    accuracy                           0.71      4310
+   macro avg       0.71      0.71      0.71      4310
+weighted avg       0.71      0.71      0.71      4310

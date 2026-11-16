@@ -32,9 +32,16 @@ def main():
     args = parser.parse_args()
     config = load_config(args.config)
 
-    # TODO: call the functions in src/ for each command
+    if args.command == "train" and args.task == "classification":
+        from src.train_classification import train_classification
+        train_classification(config)
+        return
+
+    # TODO: call the functions in src/ for the other commands
     raise NotImplementedError(f"'{args.command}' not implemented yet")
 
 
 if __name__ == "__main__":
     main()
+
+

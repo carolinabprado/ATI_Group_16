@@ -13,6 +13,7 @@ data:
   target_regression: "spend_next_90d"        # NEVER used as a feature for classification
   # Feature selection, applied AFTER cleaning (cleaning needs these columns for its identities).
   # Same list for train, validation, test and client input. Evidence: notebooks/01_eda_cleaning.ipynb, sections 9, 13, 14.
+  customer_columns: ["country_or_region", "commercial_region", "island", "customer_since_year"]
   drop_columns:
     - random_noise                                   # pure noise
     - Total Bruto                                    # copies: formulas of Total a Pagar and the discounts
@@ -64,17 +65,73 @@ cleaning:
     spend_365d: {min: 0, max: 100000000}
 
 cv:
-  # TODO (team decision): the test set holds LATER purchases -> consider a time-aware
-  # and/or customer-grouped split instead of plain stratified k-fold
-  strategy: "stratified_kfold"
+  # The test set holds LATER purchases (train ends 2025-02, test starts 2025-05), so validation
+  # copies that: rows sorted by date, each fold trains on older rows and validates on newer ones.
+  strategy: "time_series"
   n_splits: 5
+  gap: 0                      # rows left out between train and validation (target looks 90 days ahead)
+  holdout_fraction: 0.2       # most recent 20% of train, locked until the final evaluation
 
 classification:
-  metric: "roc_auc"                          # TODO: agree on the metric (Kaggle metric?)
-  threshold: 0.5                             # decision threshold for "will return"
+  metrics: ["roc_auc", "accuracy", "balanced_accuracy", "f1", "precision", "recall"]
+  selection_metric: "roc_auc"          # TODO: check the Kaggle metric
+  threshold: 0.5                       # probability >= threshold -> "will return"
+  evaluate_holdout: false              # set to true ONCE, for the final model
+  scoreboard: "reports/classification_runs.csv"
+  reports_dir: "reports/classification"
+
+  preprocessing:
+    encoder: "onehot"                  # onehot | ordinal
+    scaler: "standard"                 # none | standard | minmax | robust
+    min_frequency: 20                  # one-hot: rarer categories are grouped as "infrequent"
+    missing_indicators: false          # adds a was_missing flag per numeric column with NaN
+    numeric_features: [
+      "Total a Pagar", "Total Portes", "Total Desc_ Global", "Total Desc_ Linha", "Custo",
+      "N_ Detalhes", "invoice_count_current_purchase",
+      "days_since_previous_purchase", "customer_tenure_days", "prior_purchase_count",
+      "prior_total_spend", "prior_mean_purchase_value", "prior_std_purchase_value",
+      "prior_min_purchase_value", "prior_max_purchase_value", "prior_mean_gap_days", "prior_std_gap_days",
+      "purchase_count_30d", "spend_30d", "purchase_count_90d", "spend_90d",
+      "purchase_count_180d", "spend_180d", "purchase_count_365d", "spend_365d",
+      # engineered (src/features.py)
+      "purchase_month", "purchase_weekday", "overdue_ratio", "spend_trend_90_365", "count_trend_90_365",
+      "value_vs_mean", "margin_share", "discount_share", "years_as_customer",
+    ]
+    categorical_features: ["payment_type", "salesperson", "transport_method",
+                           "country_or_region", "commercial_region", "island"]
+
+  feature_selection:
+    enabled: false
+    method: "vote"                     # vote | kbest | from_model
+    min_votes: 2
+    k: 15
+    threshold: "mean"
+    random_state: 42
+
   model:
     type: "xgboost"
-    params: {}
+    params: {n_estimators: 300, learning_rate: 0.05, max_depth: 4, random_state: 42, n_jobs: -1}
+    # Other models to compare (copy into type/params):
+    # dummy:                  {strategy: "most_frequent"}
+    # logistic_regression:    {max_iter: 2000}
+    # naive_bayes:            {}
+    # decision_tree:          {max_depth: 6, random_state: 42}
+    # random_forest:          {n_estimators: 300, min_samples_leaf: 5, random_state: 42, n_jobs: -1}
+    # adaboost:               {n_estimators: 200, random_state: 42}
+    # hist_gradient_boosting: {random_state: 42}
+
+  tuning:
+    enabled: true
+    n_trials: 30
+    n_splits: 3
+    search_space:
+      model__n_estimators: {type: int, low: 100, high: 600}
+      model__learning_rate: {type: float, low: 0.01, high: 0.3, log: true}
+      model__max_depth: {type: int, low: 2, high: 8}
+      model__min_child_weight: {type: float, low: 1, high: 20, log: true}
+      model__subsample: {type: float, low: 0.5, high: 1.0}
+      model__colsample_bytree: {type: float, low: 0.5, high: 1.0}
+      model__reg_lambda: {type: float, low: 0.01, high: 10, log: true}
 
 regression:
   metric: "rmse"                             # report RMSE, MAE and R2

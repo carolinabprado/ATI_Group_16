@@ -1,0 +1,143 @@
+Run: 20261116_111116
+metrics:
+- roc_auc
+- accuracy
+- balanced_accuracy
+- f1
+- precision
+- recall
+selection_metric: roc_auc
+threshold: 0.5
+evaluate_holdout: false
+scoreboard: reports/classification_runs.csv
+reports_dir: reports/classification
+preprocessing:
+  encoder: onehot
+  scaler: standard
+  min_frequency: 20
+  missing_indicators: false
+  numeric_features:
+  - Total a Pagar
+  - Total Portes
+  - Total Desc_ Global
+  - Total Desc_ Linha
+  - Custo
+  - N_ Detalhes
+  - invoice_count_current_purchase
+  - days_since_previous_purchase
+  - customer_tenure_days
+  - prior_purchase_count
+  - prior_total_spend
+  - prior_mean_purchase_value
+  - prior_std_purchase_value
+  - prior_min_purchase_value
+  - prior_max_purchase_value
+  - prior_mean_gap_days
+  - prior_std_gap_days
+  - purchase_count_30d
+  - spend_30d
+  - purchase_count_90d
+  - spend_90d
+  - purchase_count_180d
+  - spend_180d
+  - purchase_count_365d
+  - spend_365d
+  - purchase_month
+  - purchase_weekday
+  - overdue_ratio
+  - spend_trend_90_365
+  - count_trend_90_365
+  - value_vs_mean
+  - margin_share
+  - discount_share
+  - years_as_customer
+  categorical_features:
+  - payment_type
+  - salesperson
+  - transport_method
+  - country_or_region
+  - commercial_region
+  - island
+feature_selection:
+  enabled: false
+  method: vote
+  min_votes: 2
+  k: 15
+  threshold: mean
+  random_state: 42
+model:
+  type: decision_tree
+  params:
+    max_depth: 6
+    random_state: 42
+tuning:
+  enabled: false
+  n_trials: 30
+  n_splits: 3
+  search_space:
+    model__n_estimators:
+      type: int
+      low: 100
+      high: 600
+    model__learning_rate:
+      type: float
+      low: 0.01
+      high: 0.3
+      log: true
+    model__max_depth:
+      type: int
+      low: 2
+      high: 8
+    model__min_child_weight:
+      type: float
+      low: 1
+      high: 20
+      log: true
+    model__subsample:
+      type: float
+      low: 0.5
+      high: 1.0
+    model__colsample_bytree:
+      type: float
+      low: 0.5
+      high: 1.0
+    model__reg_lambda:
+      type: float
+      low: 0.01
+      high: 10
+      log: true
+============================================================
+
+Cross-validation, development rows (5 time-ordered folds, selection metric: roc_auc)
+
+ fold  train  validation   gap  roc_auc  accuracy  balanced_accuracy    f1  precision  recall
+    1  0.881       0.617 0.264    0.617     0.631              0.622 0.686      0.710   0.664
+    2  0.861       0.736 0.125    0.736     0.691              0.689 0.715      0.716   0.713
+    3  0.838       0.658 0.180    0.658     0.639              0.633 0.681      0.678   0.685
+    4  0.825       0.739 0.086    0.739     0.669              0.671 0.687      0.718   0.659
+    5  0.823       0.732 0.091    0.732     0.688              0.688 0.656      0.731   0.594
+
+                   mean   std
+roc_auc           0.696 0.056
+accuracy          0.664 0.028
+balanced_accuracy 0.661 0.031
+f1                0.685 0.021
+precision         0.711 0.020
+recall            0.663 0.044
+
+roc_auc: train-validation gap mean = +0.149
+
+Out-of-fold predictions, development set (validated rows only) (threshold 0.5):
+
+        predicted 0  predicted 1
+true 0         1195          733
+true 1          730         1652
+
+              precision    recall  f1-score   support
+
+           0       0.62      0.62      0.62      1928
+           1       0.69      0.69      0.69      2382
+
+    accuracy                           0.66      4310
+   macro avg       0.66      0.66      0.66      4310
+weighted avg       0.66      0.66      0.66      4310
