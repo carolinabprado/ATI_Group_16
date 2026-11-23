@@ -4,12 +4,14 @@ import numpy as np
 import pandas as pd
 from sklearn.base import BaseEstimator
 from sklearn.compose import ColumnTransformer
+from sklearn.ensemble import RandomForestRegressor
+from sklearn.experimental import enable_iterative_imputer   # noqa: F401
 from sklearn.dummy import DummyClassifier
 from sklearn.ensemble import (
     AdaBoostClassifier, GradientBoostingClassifier, HistGradientBoostingClassifier, RandomForestClassifier,
 )
 from sklearn.feature_selection import SelectFromModel, SelectKBest, SelectorMixin, f_classif
-from sklearn.impute import SimpleImputer
+from sklearn.impute import IterativeImputer, KNNImputer, SimpleImputer
 from sklearn.linear_model import LogisticRegression
 from sklearn.model_selection import TimeSeriesSplit
 from sklearn.naive_bayes import GaussianNB
@@ -17,6 +19,7 @@ from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import MinMaxScaler, OneHotEncoder, OrdinalEncoder, RobustScaler, StandardScaler
 from sklearn.tree import DecisionTreeClassifier
 from xgboost import XGBClassifier
+from src.features import CustomerHistory
 
 
 #data split
@@ -26,7 +29,7 @@ def split_features_target(df: pd.DataFrame, config: dict):
     d = config["data"]
     target = d["target_classification"]
     y = df[target] if target in df.columns else None
-    never_features = [d["id_column"], d["customer_column"], d["date_column"], target, d["target_regression"]]
+    never_features = [d["id_column"], target, d["target_regression"]]
     X = df.drop(columns=[c for c in never_features if c in df.columns])
     return X, y
 
@@ -52,7 +55,16 @@ _ENCODERS = {
                                              sparse_output=False),
     "ordinal": lambda min_freq: OrdinalEncoder(handle_unknown="use_encoded_value", unknown_value=-1),
 }
-
+# week 10: numeric imputers, one per `numeric_strategy` (scaled first, then imputed)
+_NUMERIC_IMPUTERS = {
+    "median": lambda cfg, seed: SimpleImputer(strategy="median", add_indicator=cfg.get("missing_indicators", False)),
+    "knn": lambda cfg, seed: KNNImputer(n_neighbors=cfg.get("n_neighbors", 5)),
+    "iterative": lambda cfg, seed: IterativeImputer(max_iter=cfg.get("max_iter", 10), random_state=seed),
+    "random_forest": lambda cfg, seed: IterativeImputer(
+        estimator=RandomForestRegressor(n_estimators=cfg.get("n_estimators", 50), min_samples_leaf=5,
+                                        random_state=seed, n_jobs=-1),
+        max_iter=cfg.get("max_iter", 10), random_state=seed),
+}
 
 def build_preprocessor(preprocessing_config: dict) -> ColumnTransformer:
     """Impute + scale the numeric columns, impute + encode the categorical ones.
@@ -61,9 +73,12 @@ def build_preprocessor(preprocessing_config: dict) -> ColumnTransformer:
     scaler = scaler() if callable(scaler) else scaler
     encoder = _ENCODERS[preprocessing_config["encoder"]](preprocessing_config.get("min_frequency"))
 
-    numeric_pipeline = Pipeline([
-        ("impute", SimpleImputer(strategy="median", add_indicator=preprocessing_config.get("missing_indicators", False))),
+    strategy = preprocessing_config.get("numeric_strategy", "median")
+    if strategy not in _NUMERIC_IMPUTERS:
+        raise ValueError(f"Unknown numeric_strategy: {strategy}. Options: {list(_NUMERIC_IMPUTERS)}")
+    numeric_pipeline = Pipeline([                     # week 10: scale first, then impute
         ("scale", scaler),
+        ("impute", _NUMERIC_IMPUTERS[strategy](preprocessing_config, preprocessing_config.get("random_state"))),
     ])
     categorical_pipeline = Pipeline([
         ("impute", SimpleImputer(strategy="constant", fill_value="missing")),
@@ -131,10 +146,17 @@ def build_selector(selection_config: dict):
 
 
 def build_pipeline(config: dict, memory=None) -> Pipeline:
-    """preprocessing -> (feature selection) -> model, as ONE Pipeline: every learned step is
-    re-fit on the training part of each fold."""
+    """(customer history) -> preprocessing -> (feature selection) -> model, as ONE Pipeline:
+    every learned step is re-fit on the training part of each fold."""
     c = config["classification"]
-    steps = [("prep", build_preprocessor(c["preprocessing"]))]
+    steps = []
+    prep_config = dict(c["preprocessing"])
+    history = c.get("customer_history", {})
+    if history.get("enabled", False):
+        steps.append(("history", CustomerHistory(config["data"]["customer_column"], config["data"]["date_column"],
+                                                 history.get("horizon_days", 90), history.get("smoothing", 5))))
+        prep_config["numeric_features"] = prep_config["numeric_features"] + CustomerHistory.FEATURES
+    steps.append(("prep", build_preprocessor(prep_config)))
     if c.get("feature_selection", {}).get("enabled", False):
         steps.append(("select", build_selector(c["feature_selection"])))
     steps.append(("model", build_model(c["model"])))
