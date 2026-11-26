@@ -37,6 +37,11 @@ def main():
         train_classification(config)
         return
 
+    if args.command == "predict":
+        from src.predict import predict_batch
+        predict_batch(config)
+        return
+    
     # TODO: call the functions in src/ for the other commands
     raise NotImplementedError(f"'{args.command}' not implemented yet")
 
