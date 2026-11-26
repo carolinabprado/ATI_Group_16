@@ -155,3 +155,10 @@ paths:
   submission: "outputs/submissions/submission.csv"
   regression_predictions: "outputs/submissions/regression_predictions.csv"
   figures: "outputs/figures/"
+
+client:
+  required_fields: ["customer_id", "purchase_date", "Total a Pagar", "prior_purchase_count"]
+  # a first purchase has no history yet: these are 0 in the training data (other history fields stay empty)
+  zero_when_new: ["customer_tenure_days", "prior_total_spend", "purchase_count_30d", "spend_30d",
+                  "purchase_count_90d", "spend_90d", "purchase_count_180d", "spend_180d",
+                  "purchase_count_365d", "spend_365d"]
