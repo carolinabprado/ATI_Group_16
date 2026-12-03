@@ -1,14 +1,15 @@
-# ETAI 2026/27 — Group XX: "Everything & Then Some"
+# ETAI 2026/27 — Group 16: "Everything & Then Some"
 
 Predicts, for each purchase, whether the customer buys again within 90 days
 (classification) and how much they will spend in that period (regression).
 
-**Team:** Name 1 · Name 2 · Name 3 · Name 4
+**Team:** Carolina Braun Prado · Carolina dos Reis Raposo · Luís Miguel Estevinha  · Conrad Hugo Kadel
 
 ## Repository structure
 
 ```
 data/raw/        train.csv, test.csv, clientes.csv, sample_submission.csv
+examples/        example purchases for the client command
 notebooks/       exploration and decision notebooks (EDA, model comparison, XAI)
 src/             pipeline code (data, cleaning, features, models, evaluation, explainability)
 models/          saved models (created by `train`)
@@ -40,7 +41,8 @@ pip install -r requirements.txt
 python main.py train --task classification   # raw data -> models/
 python main.py train --task regression
 python main.py predict                        # writes outputs/submissions/
-python main.py client --input new_purchase.json
+python main.py client --input examples/new_customer.json        # a first-time customer
+python main.py client --input examples/returning_customer.json  # a returning customer
 ```
 
 (On Windows use the same commands; `python3` may be `python`.)
