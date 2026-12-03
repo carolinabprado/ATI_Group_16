@@ -75,7 +75,7 @@ cv:
 classification:
   metrics: ["roc_auc", "accuracy", "balanced_accuracy", "f1", "precision", "recall"]
   selection_metric: "roc_auc"          # TODO: check the Kaggle metric
-  threshold: 0.5                       # probability >= threshold -> "will return"
+  threshold: 0.4                       # probability >= threshold -> "will return"
   evaluate_holdout: false              # set to true ONCE, for the final model
   scoreboard: "reports/classification_runs.csv"
   reports_dir: "reports/classification"

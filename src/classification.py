@@ -37,7 +37,8 @@ def split_features_target(df: pd.DataFrame, config: dict):
 def time_holdout_split(df: pd.DataFrame, date_column: str, holdout_fraction: float): #replacing slit_dev_test
     """sorts by date and returns (development, holdout): the most recent holdout_fraction
     of rows is the hold-out, locked until the final evaluation (test.csv is later in time too)."""
-    df = df.sort_values(date_column, kind="stable").reset_index # 80% dev / 20% hold-out
+    df = df.sort_values(date_column, kind="stable").reset_index(drop=True)  # 80% dev / 20% hold-out
+    cut = int(round(len(df) * (1 - holdout_fraction)))
     return df.iloc[:cut].reset_index(drop=True), df.iloc[cut:].reset_index(drop=True)
 
 
