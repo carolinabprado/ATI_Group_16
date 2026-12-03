@@ -25,9 +25,9 @@ from src.tuning import nested_cross_validate, tune_pipeline, tuning_report
 
 def prepare_rows(df, customers, config):
     """Same steps for train, test.csv and a client purchase (cleaning happens before)."""
-    df = drop_columns(df, config)
-    keep = [config["data"]["customer_column"]] + config["data"].get("customer_columns", [])
-    df = join_customers(df, customers[keep], config["data"]["customer_column"])
+    df = drop_columns(df, config) # remove useless columns (random_noise, addresses...)
+    keep = [config["data"]["customer_column"]] + config["data"].get("customer_columns", []) # add 4 columns from clientes.csv
+    df = join_customers(df, customers[keep], config["data"]["customer_column"]) # add engineered features
     return add_features(df, config["data"]["date_column"])
 
 
