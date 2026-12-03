@@ -49,7 +49,7 @@ def train_classification(config: dict) -> None:
     report = []
 
     if tuning.get("enabled", False):
-        inner_cv = make_cv({"n_splits": tuning["n_splits"], "gap": config["cv"].get("gap", 0)})
+        inner_cv = make_cv({**config["cv"], "n_splits": tuning["n_splits"]})
         fold_scores, oof = nested_cross_validate(pipeline, X_dev, y_dev, cv, inner_cv, scorers, metric,
                                                  tuning["search_space"], tuning["n_trials"], config["seed"])
         pipeline, study = tune_pipeline(pipeline, X_dev, y_dev, inner_cv, scorers[metric],
