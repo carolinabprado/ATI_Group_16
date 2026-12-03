@@ -69,7 +69,7 @@ cv:
   # copies that: rows sorted by date, each fold trains on older rows and validates on newer ones.
   strategy: "time_series"
   n_splits: 5
-  gap: 90                      # days left out between train and validation (target looks 90 days ahead)
+  gap_days: 90                      # days left out between train and validation (target looks 90 days ahead)
   holdout_fraction: 0.2       # most recent 20% of train, locked until the final evaluation
 
 classification:
