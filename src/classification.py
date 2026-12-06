@@ -14,6 +14,8 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.model_selection import TimeSeriesSplit
 from sklearn.naive_bayes import GaussianNB
 from sklearn.pipeline import Pipeline
+from category_encoders import CatBoostEncoder
+
 from sklearn.preprocessing import MinMaxScaler, OneHotEncoder, OrdinalEncoder, RobustScaler, StandardScaler
 from sklearn.tree import DecisionTreeClassifier
 from xgboost import XGBClassifier
@@ -51,6 +53,11 @@ _ENCODERS = {
     "onehot": lambda min_freq: OneHotEncoder(handle_unknown="infrequent_if_exist", min_frequency=min_freq,
                                              sparse_output=False),
     "ordinal": lambda min_freq: OrdinalEncoder(handle_unknown="use_encoded_value", unknown_value=-1),
+
+    "catboost": lambda seed: CatBoostEncoder(handle_unknown="value", handle_missing="value", a=1)
+
+
+
 }
 
 
@@ -99,17 +106,19 @@ class VoteSelector(SelectorMixin, BaseEstimator):
     """keeps the features chosen by at least `min_votes` of three models (random forest and
     gradient boosting: above-average importance; L1 logistic regression: non-zero coefficient)."""
 
-    def __init__(self, min_votes: int = 2, random_state=None):
+    def __init__(self, min_votes: int = 2, random_state=None):  #task = classification | regression
         self.min_votes = min_votes
         self.random_state = random_state
+       
 
     def fit(self, X, y):
+       
         forest = RandomForestClassifier(n_estimators=200, min_samples_leaf=20, random_state=self.random_state, n_jobs=-1).fit(X, y)
         booster = GradientBoostingClassifier(random_state=self.random_state).fit(X, y)
         lasso = LogisticRegression(l1_ratio=1.0, C=0.01, solver="liblinear").fit(X, y)
         self.votes_ = ((forest.feature_importances_ > forest.feature_importances_.mean()).astype(int)
-                       + (booster.feature_importances_ > booster.feature_importances_.mean())
-                       + (np.abs(lasso.coef_[0]) > 1e-8))
+                    + (booster.feature_importances_ > booster.feature_importances_.mean())
+                    + (np.abs(lasso.coef_[0]) > 1e-8))
         self.support_ = self.votes_ >= self.min_votes
         return self
 

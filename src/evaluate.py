@@ -7,6 +7,24 @@ import pandas as pd
 from scipy import stats
 from sklearn.metrics import classification_report, confusion_matrix, fbeta_score, get_scorer, make_scorer
 from sklearn.model_selection import cross_validate
+from sklearn.metrics import * 
+
+
+def flip_neg_scores(fold_scores, selection_metric):
+    """ Turning sklearn metrics's scores into positive values(RMSE, MAE)"""
+
+    short_names = {'neg_root_mean_squared_error':'RMSE', 'neg_mean_absolute_error':'MAE'}
+
+    for column in fold_scores.columns:
+        if column.startswith('neg_') and column in short_names.keys():
+            fold_scores[short_names[column]] = -fold_scores[column]
+            print(column)
+            if column == selection_metric:  
+                sets_columns = ['train','validation']
+                if all(set_column in sets_columns for set_column in  fold_scores.columns):
+                    fold_scores[sets_columns] = -fold_scores[sets_columns]
+                    fold_scores['gap'] = fold_scores['validation'] - fold_scores['train']
+            fold_scores.drop(column)
 
 
 def build_scorers(metrics: list) -> dict:
@@ -23,7 +41,7 @@ def build_scorers(metrics: list) -> dict:
     return scorers
 
 
-def cross_validate_pipeline(pipeline, X, y, cv, scorers: dict, selection_metric: str, n_jobs: int = 1):
+def cross_validate_pipeline(pipeline, X, y, cv, scorers: dict, selection_metric: str, n_jobs: int = 1, task:str = 'classification'):
     """
     Fits a fresh copy of `pipeline` (preprocessing included) on each fold's training part and
     scores it on that fold's validation part, on every metric in `scorers`.
@@ -43,11 +61,15 @@ def cross_validate_pipeline(pipeline, X, y, cv, scorers: dict, selection_metric:
     fold_scores["gap"] = fold_scores["train"] - fold_scores["validation"]
     for name in scorers:
         fold_scores[name] = scores[f"test_{name}"]
-
-    oof_proba = np.full(len(X), np.nan)       # time folds: the oldest block is never validated
+    
+    oof_pred = np.full(len(X), np.nan)       # time folds: the oldest block is never validated
     for model, val_idx in zip(scores["estimator"], scores["indices"]["test"]):
-        oof_proba[val_idx] = model.predict_proba(X.iloc[val_idx])[:, 1]
-    return fold_scores, oof_proba
+        if task == 'regression':
+            oof_pred[val_idx] = model.predict(X.iloc[val_idx])
+        else:            
+            oof_pred[val_idx] = model.predict_proba(X.iloc[val_idx])[:, 1]
+
+    return fold_scores, oof_pred
 
 
 def cv_report(fold_scores: pd.DataFrame, metrics: list, selection_metric: str, title: str) -> str:
@@ -73,6 +95,16 @@ def oof_classification_report(y_true, oof_proba, threshold: float = 0.5) -> str:
     return (f"Out-of-fold predictions, development set (validated rows only) (threshold {threshold}):\n\n"
             f"{cm.to_string()}\n\n{classification_report(y_true, y_pred, zero_division=0)}")
 
+def oof_regression_report(y_true, oof_pred) -> str:
+    
+    validated = ~np.isnan(oof_pred)
+    y_true, y_pred = np.asarray(y_true)[validated], oof_pred[validated]
+
+    report_metrics = (f"RMSE: {root_mean_squared_error(y_true, y_pred):.1f}   "
+               f"MAE: {mean_absolute_error(y_true, y_pred):.1f}   "
+               f"R2: {r2_score(y_true, y_pred):.3f}   ")
+    
+    return f"Out-of-fold predictions, development set (validated rows only):\n" + report_metrics
 
 def corrected_paired_test(scores_a, scores_b, test_train_ratio: float) -> dict:
     """

@@ -1,0 +1,163 @@
+Run: 20261120_142238
+metrics:
+- roc_auc
+- accuracy
+- balanced_accuracy
+- f1
+- precision
+- recall
+selection_metric: roc_auc
+threshold: 0.5
+evaluate_holdout: false
+scoreboard: reports/classification_runs.csv
+reports_dir: reports/classification
+preprocessing:
+  encoder: catboost
+  scaler: standard
+  min_frequency: 20
+  missing_indicators: false
+  numeric_features:
+  - Total a Pagar
+  - Total Portes
+  - Total Desc_ Global
+  - Total Desc_ Linha
+  - Custo
+  - N_ Detalhes
+  - invoice_count_current_purchase
+  - days_since_previous_purchase
+  - customer_tenure_days
+  - prior_purchase_count
+  - prior_total_spend
+  - prior_mean_purchase_value
+  - prior_std_purchase_value
+  - prior_min_purchase_value
+  - prior_max_purchase_value
+  - prior_mean_gap_days
+  - prior_std_gap_days
+  - purchase_count_30d
+  - spend_30d
+  - purchase_count_90d
+  - spend_90d
+  - purchase_count_180d
+  - spend_180d
+  - purchase_count_365d
+  - spend_365d
+  - purchase_month
+  - purchase_weekday
+  - overdue_ratio
+  - spend_trend_90_365
+  - count_trend_90_365
+  - value_vs_mean
+  - margin_share
+  - discount_share
+  - years_as_customer
+  categorical_features:
+  - payment_type
+  - salesperson
+  - transport_method
+  - country_or_region
+  - commercial_region
+  - island
+feature_selection:
+  enabled: false
+  method: vote
+  min_votes: 2
+  k: 15
+  threshold: mean
+  random_state: 42
+model:
+  type: xgboost
+  params:
+    n_estimators: 300
+    learning_rate: 0.05
+    max_depth: 4
+    random_state: 42
+    n_jobs: -1
+tuning:
+  enabled: true
+  n_trials: 30
+  n_splits: 3
+  search_space:
+    model__n_estimators:
+      type: int
+      low: 100
+      high: 600
+    model__learning_rate:
+      type: float
+      low: 0.01
+      high: 0.3
+      log: true
+    model__max_depth:
+      type: int
+      low: 2
+      high: 8
+    model__min_child_weight:
+      type: float
+      low: 1
+      high: 20
+      log: true
+    model__subsample:
+      type: float
+      low: 0.5
+      high: 1.0
+    model__colsample_bytree:
+      type: float
+      low: 0.5
+      high: 1.0
+    model__reg_lambda:
+      type: float
+      low: 0.01
+      high: 10
+      log: true
+============================================================
+
+Nested CV (honest score of the tuning) (5 time-ordered folds, selection metric: roc_auc)
+
+ fold  train  validation   gap  roc_auc  accuracy  balanced_accuracy    f1  precision  recall  inner_best  model__n_estimators  model__learning_rate  model__max_depth  model__min_child_weight  model__subsample  model__colsample_bytree  model__reg_lambda
+    1  0.959       0.760 0.199    0.760     0.715              0.688 0.776      0.742   0.813       0.733                  549                 0.026                 7                    1.063             0.541                    0.896              3.903
+    2  0.799       0.794 0.005    0.794     0.710              0.705 0.740      0.719   0.762       0.759                  109                 0.020                 2                    2.683             0.583                    0.707              1.500
+    3  0.813       0.759 0.055    0.759     0.696              0.690 0.732      0.726   0.738       0.789                  123                 0.041                 2                    1.656             0.609                    0.643              1.827
+    4  0.835       0.807 0.027    0.807     0.722              0.720 0.745      0.752   0.739       0.781                  124                 0.025                 5                    5.590             0.651                    0.519              8.507
+    5  0.843       0.776 0.067    0.776     0.713              0.713 0.715      0.711   0.719       0.792                  299                 0.019                 4                    7.062             0.576                    0.730              4.351
+
+                   mean   std
+roc_auc           0.779 0.021
+accuracy          0.711 0.009
+balanced_accuracy 0.703 0.014
+f1                0.742 0.022
+precision         0.730 0.017
+recall            0.754 0.036
+
+roc_auc: train-validation gap mean = +0.071
+
+Tuning on the whole development set (30 Optuna trials, metric: roc_auc)
+Best hyperparameters: {'model__n_estimators': 308, 'model__learning_rate': 0.017101863361004686, 'model__max_depth': 3, 'model__min_child_weight': 19.488616546153185, 'model__subsample': 0.8292356379785439, 'model__colsample_bytree': 0.5084720926618773, 'model__reg_lambda': 0.07217501833604412}
+Best mean CV score:   0.787  (the maximum over all trials -- optimistic)
+
+Top 5 trials:
+ trial  mean roc_auc  model__colsample_bytree  model__learning_rate  model__max_depth  model__min_child_weight  model__n_estimators  model__reg_lambda  model__subsample   std
+    24         0.787                    0.508                 0.017                 3                   19.489                  308              0.072             0.829 0.023
+    27         0.787                    0.510                 0.011                 4                   15.704                  266              0.138             0.830 0.022
+    28         0.787                    0.584                 0.019                 4                   12.105                  269              0.184             0.764 0.023
+    29         0.787                    0.538                 0.013                 3                   10.879                  398              0.251             0.819 0.024
+    23         0.786                    0.606                 0.032                 4                   13.461                  225              0.102             0.813 0.023
+
+Optimism check (nested CV):
+  tuning score inside the outer folds (inner_best) mean = 0.771
+  honest score on the outer folds (validation)     mean = 0.779
+  optimism = -0.008   -> report the honest one
+
+Out-of-fold predictions, development set (validated rows only) (threshold 0.5):
+
+        predicted 0  predicted 1
+true 0         1264          664
+true 1          581         1801
+
+              precision    recall  f1-score   support
+
+           0       0.69      0.66      0.67      1928
+           1       0.73      0.76      0.74      2382
+
+    accuracy                           0.71      4310
+   macro avg       0.71      0.71      0.71      4310
+weighted avg       0.71      0.71      0.71      4310

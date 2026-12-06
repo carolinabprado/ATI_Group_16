@@ -48,7 +48,7 @@ def tune_pipeline(pipeline, X, y, cv, scorer, search_space: dict, n_trials: int,
 
 
 def nested_cross_validate(pipeline, X, y, outer_cv, inner_cv, scorers: dict, selection_metric: str,
-                          search_space: dict, n_trials: int, random_state: int, n_jobs: int = 1):
+                          search_space: dict, n_trials: int, random_state: int, n_jobs: int = 1, task:str = 'classification'):
     """
     Honest estimate of the tuning procedure. For every outer fold: tune on the outer-training
     rows (`tune_pipeline` with `inner_cv`, on `selection_metric`), refit the best pipeline on
@@ -69,7 +69,10 @@ def nested_cross_validate(pipeline, X, y, outer_cv, inner_cv, scorers: dict, sel
 
         train_score = scorers[selection_metric](best_pipeline, X_train, y_train)
         val_scores = {name: scorer(best_pipeline, X_val, y_val) for name, scorer in scorers.items()}
-        oof_proba[val_idx] = best_pipeline.predict_proba(X_val)[:, 1]
+        if task == 'regression': #Regression doesn´t has probabilities
+            oof_proba[val_idx] = best_pipeline.predict(X_val)
+        else:
+             oof_proba[val_idx] = best_pipeline.predict_proba(X_val)[:, 1]
         rows.append({"fold": fold, "train": train_score, "validation": val_scores[selection_metric],
                      "gap": train_score - val_scores[selection_metric], **val_scores,
                      "inner_best": study.best_value, **study.best_params})
