@@ -91,7 +91,7 @@ def tuning_report(study, nested_scores: pd.DataFrame, selection_metric: str, top
     lines = [
         f"Tuning on the whole development set ({len(study.trials)} Optuna trials, metric: {selection_metric})",
         f"Best hyperparameters: {study.best_params}",
-        f"Best mean CV score:   {study.best_value:.3f}  (the maximum over all trials -- optimistic)",
+        f"Best mean CV score:   {study.best_value:.3f}  (the minimum over all trials -- optimistic)",
         "",
         f"Top {top} trials:",
         trials.sort_values(f"mean {selection_metric}", ascending=False).head(top)
@@ -100,7 +100,7 @@ def tuning_report(study, nested_scores: pd.DataFrame, selection_metric: str, top
         "Optimism check (nested CV):",
         f"  tuning score inside the outer folds (inner_best) mean = {inner:.3f}",
         f"  honest score on the outer folds (validation)     mean = {outer:.3f}",
-        f"  optimism = {inner - outer:+.3f}   -> report the honest one",
+        f"  optimism = {outer - inner:+.3f}   -> report the honest one",
     ]
     return "\n".join(lines)
 

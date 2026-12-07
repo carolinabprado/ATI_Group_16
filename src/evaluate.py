@@ -7,25 +7,27 @@ import pandas as pd
 from scipy import stats
 from sklearn.metrics import classification_report, confusion_matrix, fbeta_score, get_scorer, make_scorer
 from sklearn.model_selection import cross_validate
-from sklearn.metrics import * 
+from sklearn.metrics import root_mean_squared_error, mean_absolute_error, r2_score
 
+SHORT_NAMES = {'neg_root_mean_squared_error':'RMSE', 'neg_mean_absolute_error':'MAE'}
 
 def flip_neg_scores(fold_scores, selection_metric):
     """ Turning sklearn metrics's scores into positive values(RMSE, MAE)"""
-
-    short_names = {'neg_root_mean_squared_error':'RMSE', 'neg_mean_absolute_error':'MAE'}
-
-    for column in fold_scores.columns:
-        if column.startswith('neg_') and column in short_names.keys():
-            fold_scores[short_names[column]] = -fold_scores[column]
-            print(column)
+    out = fold_scores.copy()
+    for column in list(out.columns):
+        if column.startswith('neg_') and column in SHORT_NAMES.keys():
+            out[column] = -out[column]
+           
             if column == selection_metric:  
                 sets_columns = ['train','validation']
-                if all(set_column in sets_columns for set_column in  fold_scores.columns):
-                    fold_scores[sets_columns] = -fold_scores[sets_columns]
-                    fold_scores['gap'] = fold_scores['validation'] - fold_scores['train']
-            fold_scores.drop(column)
-
+                if all(set_column in out.columns for set_column in sets_columns):
+                    out[sets_columns] = -out[sets_columns]
+                    out['gap'] = out['validation'] - out['train']
+                if 'inner_best' in out.columns:
+                    out['inner_best'] = out['inner_best']
+                
+            
+    return out.rename(columns = SHORT_NAMES )
 
 def build_scorers(metrics: list) -> dict:
     """

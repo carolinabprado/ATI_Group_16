@@ -1,4 +1,4 @@
-"""Regression pipeline for predicted returners."""
+"""Regression pipeline for predicted returners.(repeat_purchase_90d == 1)"""
 # src/regression.py (esboço)
 import numpy as np
 from sklearn.compose import TransformedTargetRegressor
@@ -9,13 +9,20 @@ from sklearn.feature_selection import SelectFromModel, SelectKBest, SelectorMixi
 from sklearn.ensemble import (
    GradientBoostingRegressor, HistGradientBoostingRegressor, RandomForestRegressor, 
 )
+from sklearn.model_selection import TimeSeriesSplit
 from sklearn.linear_model import Ridge, Lasso
 from xgboost import XGBRegressor
 from lightgbm import LGBMRegressor
 from sklearn.base import BaseEstimator
-import numpy as pd
+import pandas as pd
 
-#data split
+
+def make_cv(cv_config: dict):
+    """time-ordered CV: each fold trains on older rows and validates on the next block
+    the rows must already be sorted by date. `gap` = rows left out between train and validation."""
+    return TimeSeriesSplit(n_splits=cv_config["n_splits"], gap=cv_config.get("gap", 0), test_size=cv_config.get('test_size'))
+
+
 def split_features_target(df: pd.DataFrame, config: dict):
     """returns (X, y). y is none when the target is not there (test.csv, client input).
     ids, the date and BOTH targets never become features"""
@@ -28,16 +35,17 @@ def split_features_target(df: pd.DataFrame, config: dict):
 
 class VoteSelector(SelectorMixin, BaseEstimator):
     """keeps the features chosen by at least `min_votes` of three models (random forest and
-    gradient boosting: above-average importance; L1 logistic regression: non-zero coefficient)."""
+    gradient boosting: above-average importance; Lasso(L1 linear regression): non-zero coefficient)."""
 
     def __init__(self, min_votes: int = 2, random_state=None):
         self.min_votes = min_votes
         self.random_state = random_state
+       
 
     def fit(self, X, y):
         forest = RandomForestRegressor(n_estimators=200, min_samples_leaf=20, random_state=self.random_state, n_jobs=-1).fit(X, y)
         booster = GradientBoostingRegressor(random_state=self.random_state).fit(X, y)
-        lasso = Pipeline(StandardScaler(), Lasso(alpha=0.05)).fit(X, y)
+        lasso = Lasso(alpha=0.05).fit(X, y)
         self.votes_ = ((forest.feature_importances_ > forest.feature_importances_.mean()).astype(int)
                        + (booster.feature_importances_ > booster.feature_importances_.mean())
                        + (np.abs(lasso.coef_) > 1e-8))
@@ -63,8 +71,8 @@ def build_selector(selection_config: dict):
 
 #models
 _MODELS = {
-    "dummy": DummyRegressor,                       # baseline: prevê sempre a mediana/média do y de treino
-    "ridge": Ridge,                                # regressão linear com penalização L2
+    "dummy": DummyRegressor,                       # baseline: Always predict the median/mean  of y in the train
+    "ridge": Ridge,                                # linear regression  with L2 penalization(transforms low coefficients into near-zero values.) 
     "random_forest": RandomForestRegressor,
     "hist_gb": HistGradientBoostingRegressor,
     "xgboost": XGBRegressor,
@@ -99,6 +107,6 @@ def build_regression_pipeline(r_config, memory=None):
 
 
 def regression_rows(df, config):
-    """Remove the samples predicted as 0(not reoffended) and those predicted as 1 but with no values on regression target """
+    """Remove the samples with tha target == 0(not reoffended) and those with target(reoffended) but with no values on regression target """
     d = config["data"]
     return df[(df[d["target_classification"]] == 1) & df[d["target_regression"]].notna()]

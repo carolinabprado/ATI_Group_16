@@ -1,0 +1,254 @@
+Run: 20261207_193556
+selection_metric: neg_root_mean_squared_error
+metrics:
+- neg_root_mean_squared_error
+- neg_mean_absolute_error
+- r2
+scoreboard: reports/regression_runs.csv
+reports_dir: reports/regression
+evaluate_holdout: false
+model:
+  log_target: true
+  type: xgboost
+  params:
+    n_estimators: 300
+    learning_rate: 0.05
+    max_depth: 4
+    random_state: 42
+    n_jobs: -1
+cv:
+  strategy: time_series
+  n_splits: 4
+  gap: 90
+  holdout_fraction: 0.2
+  test_size: 300
+feature_selection:
+  enabled: true
+  method: vote
+  min_votes: 2
+  k: 15
+  threshold: mean
+  random_state: 42
+preprocessing:
+  encoder: onehot
+  scaler: standard
+  min_frequency: 20
+  missing_indicators: false
+  numeric_features:
+  - Total a Pagar
+  - Total Portes
+  - Total Desc_ Global
+  - Total Desc_ Linha
+  - Custo
+  - N_ Detalhes
+  - invoice_count_current_purchase
+  - days_since_previous_purchase
+  - customer_tenure_days
+  - prior_purchase_count
+  - prior_total_spend
+  - prior_mean_purchase_value
+  - prior_std_purchase_value
+  - prior_min_purchase_value
+  - prior_max_purchase_value
+  - prior_mean_gap_days
+  - prior_std_gap_days
+  - purchase_count_30d
+  - spend_30d
+  - purchase_count_90d
+  - spend_90d
+  - purchase_count_180d
+  - spend_180d
+  - purchase_count_365d
+  - spend_365d
+  - purchase_month
+  - purchase_weekday
+  - overdue_ratio
+  - spend_trend_90_365
+  - count_trend_90_365
+  - value_vs_mean
+  - margin_share
+  - discount_share
+  - years_as_customer
+  categorical_features:
+  - payment_type
+  - salesperson
+  - transport_method
+  - country_or_region
+  - commercial_region
+  - island
+tuning:
+  enabled: true
+  n_trials: 30
+  n_splits: 3
+  random_state: 42
+  search_spaces:
+    ridge:
+      model__alpha:
+        type: float
+        low: 1.0e-05
+        high: 10.0
+        log: true
+    random_forest:
+      model__max_depth:
+        type: categorical
+        choices:
+        - 3
+        - 5
+        - 8
+        - 12
+        - null
+      model__min_samples_leaf:
+        type: int
+        low: 1
+        high: 100
+        log: true
+      model__max_features:
+        type: categorical
+        choices:
+        - sqrt
+        - log2
+        - 0.5
+        - 1.0
+    xgboost:
+      model__n_estimators:
+        type: int
+        low: 50
+        high: 600
+        log: true
+      model__learning_rate:
+        type: float
+        low: 0.01
+        high: 0.3
+        log: true
+      model__max_depth:
+        type: int
+        low: 1
+        high: 8
+      model__min_child_weight:
+        type: float
+        low: 1.0
+        high: 50.0
+        log: true
+      model__subsample:
+        type: float
+        low: 0.5
+        high: 1.0
+      model__colsample_bytree:
+        type: float
+        low: 0.5
+        high: 1.0
+      model__reg_lambda:
+        type: float
+        low: 0.01
+        high: 10.0
+        log: true
+      model__reg_alpha:
+        type: float
+        low: 0.001
+        high: 10.0
+        log: true
+      model__gamma:
+        type: float
+        low: 0.0
+        high: 5.0
+    hist_gb:
+      model__max_iter:
+        type: int
+        low: 25
+        high: 500
+        log: true
+      model__learning_rate:
+        type: float
+        low: 0.01
+        high: 0.5
+        log: true
+      model__max_leaf_nodes:
+        type: int
+        low: 2
+        high: 63
+        log: true
+      model__min_samples_leaf:
+        type: int
+        low: 5
+        high: 200
+        log: true
+      model__l2_regularization:
+        type: float
+        low: 1.0e-06
+        high: 10.0
+        log: true
+    lightgbm:
+      model__n_estimators:
+        type: int
+        low: 50
+        high: 600
+        log: true
+      model__learning_rate:
+        type: float
+        low: 0.01
+        high: 0.3
+        log: true
+      model__num_leaves:
+        type: int
+        low: 10
+        high: 1000
+        log: true
+      model__min_child_samples:
+        type: int
+        low: 5
+        high: 200
+        log: true
+      model__min_split_gain:
+        type: float
+        low: 0.0
+        high: 5.0
+      model__colsample_bytree:
+        type: float
+        low: 0.5
+        high: 1.0
+      model__reg_lambda:
+        type: float
+        low: 0.01
+        high: 10.0
+        log: true
+      model__reg_alpha:
+        type: float
+        low: 0.001
+        high: 10.0
+        log: true
+============================================================
+
+Nested CV (honest score of the tuning) (4 time-ordered folds, selection metric: RMSE)
+
+ fold    train  validation     gap     RMSE      MAE    r2  inner_best  regressor__model__n_estimators  regressor__model__learning_rate  regressor__model__max_depth  regressor__model__min_child_weight  regressor__model__subsample  regressor__model__colsample_bytree  regressor__model__reg_lambda  regressor__model__reg_alpha  regressor__model__gamma
+    1 1509.444    1700.652 191.208 1700.652 1070.775 0.376   -2172.222                             125                            0.145                            6                              48.528                        0.812                               0.636                         0.036                        0.001                    3.617
+    2 1698.479    2078.424 379.945 2078.424 1295.232 0.311   -2129.720                             180                            0.221                            1                              11.750                        0.595                               0.599                         0.800                        0.052                    3.535
+    3 1551.132    2049.218 498.086 2049.218 1195.669 0.558   -2115.850                             394                            0.081                            2                               2.402                        0.510                               0.805                         0.046                        0.008                    4.941
+    4 1715.242    2047.372 332.129 2047.372 1175.174 0.336   -2237.894                             220                            0.230                            1                               2.153                        0.523                               0.663                         0.147                        0.012                    4.144
+
+         mean     std
+RMSE 1968.916 179.408
+MAE  1184.213  92.026
+r2      0.395   0.112
+
+RMSE: train-validation gap mean = +350.342
+
+Tuning on the whole development set (30 Optuna trials, metric: neg_root_mean_squared_error)
+Best hyperparameters: {'regressor__model__n_estimators': 397, 'regressor__model__learning_rate': 0.07587200866280548, 'regressor__model__max_depth': 2, 'regressor__model__min_child_weight': 2.029168836404471, 'regressor__model__subsample': 0.5792018169076277, 'regressor__model__colsample_bytree': 0.8544741611877036, 'regressor__model__reg_lambda': 0.03271369464504341, 'regressor__model__reg_alpha': 0.01016055273440007, 'regressor__model__gamma': 3.2197213092835946}
+Best mean CV score:   -2084.029  (the minimum over all trials -- optimistic)
+
+Top 5 trials:
+ trial  mean neg_root_mean_squared_error  regressor__model__colsample_bytree  regressor__model__gamma  regressor__model__learning_rate  regressor__model__max_depth  regressor__model__min_child_weight  regressor__model__n_estimators  regressor__model__reg_alpha  regressor__model__reg_lambda  regressor__model__subsample     std
+    19                         -2084.029                               0.854                    3.220                            0.076                            2                               2.029                             397                        0.010                         0.033                        0.579 297.547
+     6                         -2088.918                               0.663                    4.144                            0.230                            1                               2.153                             220                        0.012                         0.147                        0.523 290.840
+    26                         -2094.759                               0.877                    2.583                            0.077                            1                               1.557                             296                        0.005                         0.011                        0.552 298.824
+    29                         -2094.856                               0.835                    2.512                            0.117                            2                               1.336                             320                        0.010                         0.044                        0.618 308.256
+    21                         -2097.543                               0.816                    2.564                            0.071                            2                               1.513                             569                        0.002                         0.022                        0.602 302.996
+
+Optimism check (nested CV):
+  tuning score inside the outer folds (inner_best) mean = -2163.922
+  honest score on the outer folds (validation)     mean = 1968.916
+  optimism = +4132.838   -> report the honest one
+
+Out-of-fold predictions, development set (validated rows only):
+RMSE: 1975.0   MAE: 1184.2   R2: 0.418   
