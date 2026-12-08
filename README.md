@@ -21,16 +21,19 @@ main.py          command-line entry point
 
 ## Setup
 
+Requires **Python 3.12**.
+
 **Mac / Linux**
 ```bash
-python3 -m venv venv
+brew install libomp   # Mac only, needed by XGBoost
+python3.12 -m venv venv
 source venv/bin/activate
 pip install -r requirements.txt
 ```
 
 **Windows (PowerShell)**
 ```powershell
-python -m venv venv
+py -3.12 -m venv venv
 venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 ```
