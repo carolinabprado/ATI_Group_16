@@ -9,6 +9,7 @@ from sklearn.feature_selection import SelectFromModel, SelectKBest, SelectorMixi
 from sklearn.ensemble import (
    GradientBoostingRegressor, HistGradientBoostingRegressor, RandomForestRegressor, 
 )
+from src.features import CustomerHistory
 from sklearn.model_selection import TimeSeriesSplit
 from sklearn.linear_model import Ridge, Lasso
 from xgboost import XGBRegressor
@@ -29,7 +30,7 @@ def split_features_target(df: pd.DataFrame, config: dict):
     d = config["data"]
     target = d["target_regression"]
     y = df[target] if target in df.columns else None
-    never_features = [d["id_column"], d["customer_column"], d["date_column"], target, d["target_classification"]]
+    never_features = [d["id_column"], target, d["target_classification"]]
     X = df.drop(columns=[c for c in never_features if c in df.columns])
     return X, y
 
@@ -85,13 +86,20 @@ def build_model(model_config:dict):
         raise ValueError(f"Unknown model type: {model_type}. Options: {list(_MODELS)}")
     return _MODELS[model_type](**(model_config.get("params") or {}))
 
-def build_regression_pipeline(r_config, memory=None):
-    
-   
+def build_regression_pipeline(config, memory=None):
+    """(customer history) -> preprocessing -> (feature selection) -> model, as ONE Pipeline:"""
+    r_config = config['regression']
+    prep_config = r_config['preprocessing']
     model = build_model(r_config["model"]) 
 
-    steps = [("prep", build_preprocessor(r_config["preprocessing"]))]
-        
+    steps = []
+    history = r_config.get("customer_history", {})
+    if history.get("enabled", False):
+        steps.append(("history", CustomerHistory(config["data"]["customer_column"], config["data"]["date_column"],
+                                                 history.get("horizon_days", 90), history.get("smoothing", 5))))
+        prep_config["numeric_features"] = prep_config["numeric_features"] + CustomerHistory.FEATURES
+    steps.append(("prep", build_preprocessor(prep_config)))
+    
     if r_config.get("feature_selection", {}).get("enabled", False):
                 steps.append(("select", build_selector(r_config["feature_selection"])))
                 

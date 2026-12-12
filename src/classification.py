@@ -9,13 +9,13 @@ from sklearn.ensemble import (
     AdaBoostClassifier, GradientBoostingClassifier, HistGradientBoostingClassifier, RandomForestClassifier,
 )
 from sklearn.feature_selection import SelectFromModel, SelectKBest, SelectorMixin, f_classif
-from sklearn.impute import SimpleImputer
 from sklearn.linear_model import LogisticRegression
 from sklearn.model_selection import TimeSeriesSplit
 from sklearn.naive_bayes import GaussianNB
 from sklearn.pipeline import Pipeline
-from category_encoders import CatBoostEncoder
-
+from sklearn.experimental import enable_iterative_imputer
+from sklearn.impute import IterativeImputer, KNNImputer, SimpleImputer
+from sklearn.ensemble import RandomForestRegressor
 from sklearn.preprocessing import MinMaxScaler, OneHotEncoder, OrdinalEncoder, RobustScaler, StandardScaler
 from sklearn.tree import DecisionTreeClassifier
 from xgboost import XGBClassifier
@@ -52,13 +52,22 @@ _SCALERS = {"none": "passthrough", "standard": StandardScaler, "minmax": MinMaxS
 _ENCODERS = {
     "onehot": lambda min_freq: OneHotEncoder(handle_unknown="infrequent_if_exist", min_frequency=min_freq,
                                              sparse_output=False),
-    "ordinal": lambda min_freq: OrdinalEncoder(handle_unknown="use_encoded_value", unknown_value=-1),
-
-    "catboost": lambda seed: CatBoostEncoder(handle_unknown="value", handle_missing="value", a=1)
-
-
+    "ordinal": lambda min_freq: OrdinalEncoder(handle_unknown="use_encoded_value", unknown_value=-1)
 
 }
+
+# week 10: numeric imputers, one per `numeric_strategy` (scaled first, then imputed)
+_NUMERIC_IMPUTERS = {
+    "median": lambda cfg, seed: SimpleImputer(strategy="median", add_indicator=cfg.get("missing_indicators", False)),
+    "knn": lambda cfg, seed: KNNImputer(n_neighbors=cfg.get("n_neighbors", 5)),
+    "iterative": lambda cfg, seed: IterativeImputer(max_iter=cfg.get("max_iter", 10), random_state=seed),
+    "random_forest": lambda cfg, seed: IterativeImputer(
+        estimator=RandomForestRegressor(n_estimators=cfg.get("n_estimators", 50), min_samples_leaf=5,
+                                        random_state=seed, n_jobs=-1),
+        max_iter=cfg.get("max_iter", 10), random_state=seed),
+}
+
+
 
 
 def build_preprocessor(preprocessing_config: dict) -> ColumnTransformer:
@@ -68,9 +77,14 @@ def build_preprocessor(preprocessing_config: dict) -> ColumnTransformer:
     scaler = scaler() if callable(scaler) else scaler
     encoder = _ENCODERS[preprocessing_config["encoder"]](preprocessing_config.get("min_frequency"))
 
+    strategy = preprocessing_config.get("numeric_strategy", "median")
+    if strategy not in _NUMERIC_IMPUTERS:
+         raise ValueError(f"Unknown numeric_strategy: {strategy}. Options: {list(_NUMERIC_IMPUTERS)}")
+
     numeric_pipeline = Pipeline([
-        ("impute", SimpleImputer(strategy="median", add_indicator=preprocessing_config.get("missing_indicators", False))),
         ("scale", scaler),
+        ("impute", _NUMERIC_IMPUTERS[strategy](preprocessing_config, preprocessing_config.get("random_state"))),
+        
     ])
     categorical_pipeline = Pipeline([
         ("impute", SimpleImputer(strategy="constant", fill_value="missing")),

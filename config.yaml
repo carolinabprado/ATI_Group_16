@@ -121,7 +121,7 @@ classification:
     # hist_gradient_boosting: {random_state: 42}
 
   tuning:
-    enabled: true
+    enabled: false
     n_trials: 30
     n_splits: 3
     search_space:
@@ -156,12 +156,16 @@ regression:
     #lightgbm: {random_state: 42, max_depth: -1}
 
   cv:
-
     strategy: "time_series"
     n_splits: 4
     gap: 90                     
     holdout_fraction: 0.2       # most recent 20% of train, locked until the final evaluation
     test_size: 300        # rows per validation block: first training fold ~1440 rows, validation from 2020
+
+  customer_history:
+    enabled: true
+    horizon_days: 90
+    smoothing: 5
 
   feature_selection:
     enabled: true

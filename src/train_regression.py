@@ -52,7 +52,7 @@ def train_regression(config: dict) -> None:
     short_metric = SHORT_NAMES.get(metric,metric)
     cv = make_cv(r.get("cv", config["cv"]))
     cache = tempfile.mkdtemp(prefix="reg_cache_")          # fitted prep/selection reused between trials
-    pipeline = build_regression_pipeline(r, memory=cache)
+    pipeline = build_regression_pipeline(config, memory=cache)
     tuning = r.get("tuning", {})
     report = []
 
@@ -75,7 +75,7 @@ def train_regression(config: dict) -> None:
                    tuning_report(study, fold_scores, metric)]
     else:
         fold_scores, oof = cross_validate_pipeline(pipeline, X_dev, y_dev, cv, scorers, metric, task  = task)
-        fold_scores = flip_neg_scores(fold_scores, selection_metric = metric) #flip negative to positive metrics
+        fold_scores = flip_neg_scores(fold_scores, selection_metric = metric) #flip negative to positive metrics values
         report.append(cv_report(fold_scores, short_metrics, short_metric, "Cross-validation, development rows"))
     report.append(oof_regression_report(y_dev, oof))
 
@@ -91,10 +91,10 @@ def train_regression(config: dict) -> None:
         final = pipeline.fit(X_dev, y_dev)
         hold = {m: s(final, X_hold, y_hold) for m, s in scorers.items()}
         hold = {m.removeprefix("neg_"): (-v if m.startswith("neg_") else v) for m, v in hold.items()} #flip negative to positive metrics
-    row.update({f"holdout_{SHORT_NAMES[f'neg_{m}'] if m != 'r2'else m}": hold[m] for m in hold.keys()})
-    report.append("Hold-out (most recent rows, never used before):\n" +
-                      "\n".join(f"{SHORT_NAMES[f'neg_{m}'] if m != 'r2'else m}: {hold[m]:.3f}" for m in hold.keys()))
-            
+        row.update({f"holdout_{m}": hold[m] for m in hold.keys()})
+        report.append("Hold-out (most recent rows, never used before):\n" +
+                      "\n".join(f"{SHORT_NAMES[f'neg_{m}'] if m != 'r2' else m}: {hold[m]:.3f}" for m in hold.keys()))
+
     #Preparation of the final regression model
     train = regression_rows(train, config)
     X_all, y_all = split_features_target(train, config)
