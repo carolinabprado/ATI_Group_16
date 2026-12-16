@@ -164,7 +164,6 @@ client:
                   "purchase_count_365d", "spend_365d"]
   explanation:
     top: 5          # how many reasons to show
-    strong: 0.3     # from this SHAP value on: ++ or --
     labels:
       "Total a Pagar": "value of this purchase"
       "Total Portes": "shipping cost of this purchase"

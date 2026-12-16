@@ -8,8 +8,9 @@ import pandas as pd
 
 from src.data import load_clean
 from src.cleaning import clean_customers, clean_dataset
-from src.classification import split_features_target
+from src.classification import split_features_target, time_holdout_split
 from src.train_classification import prepare_rows
+from src.explain import explain_purchase
 
 def predict_classification(rows: pd.DataFrame, customers: pd.DataFrame, config: dict) -> pd.DataFrame:
     """ID, probability and 0/1 decision for EVERY row. `rows` are purchases already cleaned."""
@@ -104,6 +105,15 @@ def predict_client(path: str, config: dict) -> None:
     print(f"Probability of buying again within 90 days: {result['probability']:.0%}")
     print(f"Decision: {'WILL return' if returns else 'will NOT return'} "
           f"(threshold {config['classification']['threshold']})")
+    
+    model = joblib.load(os.path.join(config["paths"]["models"], "classifier.joblib"))
+    train, _, _, _ = load_clean(config)          # background: the same development rows as in training
+    dev, _ = time_holdout_split(prepare_rows(train, customers, config), data["date_column"],
+                                config["cv"]["holdout_fraction"])
+    X_dev, _ = split_features_target(dev, config)
+    row, _ = split_features_target(prepare_rows(clean, customers, config), config)
+    print(explain_purchase(model, X_dev, row, config))
+
     if returns:
         print("Expected spend in the next 90 days: not available yet (regression model not ready)")
     if invalid:

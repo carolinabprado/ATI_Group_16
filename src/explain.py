@@ -174,3 +174,25 @@ def explain_rows(pipeline, X, rows: pd.DataFrame, config: dict, out_dir: str) ->
                    f"  SHAP (base {explanation.base_values[i]:.3f} + contributions = probability):\n"
                    + "".join(f"    {name:<30s} {value:+.3f}\n" for name, value in top.items()))
     return report + f"\nPlots: {out_dir}\n"
+
+def explain_purchase(pipeline, X_background, row: pd.DataFrame, config: dict) -> str:
+    """The things that moved this one purchase's probability the most (SHAP, in percentage points)."""
+    explain_config = config["explain"]
+    settings = config["client"]["explanation"]
+    categorical = config["classification"]["preprocessing"]["categorical_features"]
+    explanation = shap_explanation(pipeline, row, X_background, explain_config.get("n_background", 100),
+                                   explain_config.get("random_state"))
+    person = group_by_variable(explanation, pipeline, row, categorical)[0]
+    contributions = pd.Series(person.values, index=person.feature_names)
+    values = pd.Series(person.data, index=person.feature_names)
+    top = contributions.reindex(contributions.abs().sort_values(ascending=False).index)[:settings["top"]]
+
+    lines = [f"Why (an average purchase has {person.base_values:.0%}):"]
+    for name, push in top.items():
+        value = values[name]
+        if pd.isna(value):
+            value = "unknown"
+        elif isinstance(value, float):
+            value = int(value) if value == int(value) else round(value, 2)
+        lines.append(f"  {push * 100:+3.0f} points  {settings['labels'].get(name, name)}: {value}")
+    return "\n".join(lines)
