@@ -24,7 +24,7 @@ from datetime import datetime
 import joblib
 from src.train_classification import prepare_rows
 from src.classification import  time_holdout_split
-from src.regression import build_regression_pipeline, regression_rows,  split_features_target, make_cv
+from src.regression import build_regression_pipeline, regression_rows, repeat_reference, split_features_target, make_cv
 from src.data import drop_columns, join_customers, load_clean
 from src.evaluate import build_scorers, cross_validate_pipeline, cv_report, oof_regression_report, flip_neg_scores, SHORT_NAMES
 from src.features import add_features
@@ -42,6 +42,7 @@ def train_regression(config: dict) -> None:
     train, _, customers, _ = load_clean(config)
     train = prepare_rows(train, customers, config)
     dev, holdout = time_holdout_split(train, config["data"]["date_column"], config["cv"]["holdout_fraction"])
+    reference = repeat_reference(dev, config)   #repeat flag of ALL dev purchases (before filtering): the customer history is built from it
     dev = regression_rows(dev, config)          #keep only those samples that resulted in repeat purchases and have a current spending value
     X_dev, y_dev = split_features_target(dev, config)
 
@@ -51,13 +52,13 @@ def train_regression(config: dict) -> None:
     short_metric = SHORT_NAMES.get(metric,metric)
     cv = make_cv(r.get("cv", config["cv"]))
     cache = tempfile.mkdtemp(prefix="reg_cache_")          # fitted prep/selection reused between trials
-    pipeline = build_regression_pipeline(config, memory=cache)
+    pipeline = build_regression_pipeline(config, reference, memory=cache)
     tuning = r.get("tuning", {})
     report = []
 
 
     if tuning.get("enabled", False):
-        inner_cv = make_cv({"n_splits": tuning["n_splits"], "gap": r['cv'].get("gap", 0)})
+        inner_cv = make_cv({"n_splits": tuning["n_splits"], "gap_days": r['cv'].get("gap_days", 0)})
         search_space = tuning['search_spaces'][r['model']['type']]
 
         if r['model']['log_target']:
@@ -95,11 +96,16 @@ def train_regression(config: dict) -> None:
                       "\n".join(f"{SHORT_NAMES[f'neg_{m}'] if m != 'r2' else m}: {hold[m]:.3f}" for m in hold.keys()))
 
     #Preparation of the final regression model
+    reference = repeat_reference(train, config)         #ALL training purchases: saved inside the model, so predict/client work from raw rows
     train = regression_rows(train, config)
     X_all, y_all = split_features_target(train, config)
 
+    history_param = "regressor__history__reference" if r["model"]["log_target"] else "history__reference"
     memory_param = "regressor__memory" if r["model"]["log_target"] else "memory"    # Rename the 'memory' parameter, which belongs exclusively to the pipeline within the TransformedTargetRegressor
-    pipeline.set_params(**{memory_param: None}).fit(X_all, y_all)                   #The cach folder was deleted; the saved model doesn't need it
+    params = {memory_param: None}
+    if r.get("customer_history", {}).get("enabled", False):
+        params[history_param] = reference
+    pipeline.set_params(**params).fit(X_all, y_all)                   #The cach folder was deleted; the saved model doesn't need it
     
     os.makedirs(config["paths"]["models"], exist_ok=True)
     model_path = os.path.join(config["paths"]["models"], "regressor.joblib")

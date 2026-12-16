@@ -44,16 +44,17 @@ def time_holdout_split(df: pd.DataFrame, date_column: str, holdout_fraction: flo
 
 class DayGapSplit:
     """Time-ordered CV with a gap in DAYS: a training row is kept only if
-    train_date + gap_days < first validation date (target looks 90 days ahead)."""
-    def __init__(self, n_splits=5, gap_days=90, date_column="purchase_date"):
-        self.n_splits, self.gap_days, self.date_column = n_splits, gap_days, date_column
+    train_date + gap_days < first validation date (target looks 90 days ahead).
+    `test_size` (optional): rows per validation block, as in TimeSeriesSplit (None = automatic)."""
+    def __init__(self, n_splits=5, gap_days=90, date_column="purchase_date", test_size=None):
+        self.n_splits, self.gap_days, self.date_column, self.test_size = n_splits, gap_days, date_column, test_size
 
     def get_n_splits(self, X=None, y=None, groups=None):
         return self.n_splits
 
     def split(self, X, y=None, groups=None):
         dates = pd.to_datetime(X[self.date_column]).to_numpy()
-        for train_idx, val_idx in TimeSeriesSplit(n_splits=self.n_splits).split(X):
+        for train_idx, val_idx in TimeSeriesSplit(n_splits=self.n_splits, test_size=self.test_size).split(X):
             cutoff = dates[val_idx].min() - np.timedelta64(self.gap_days, "D")
             yield train_idx[dates[train_idx] < cutoff], val_idx
 

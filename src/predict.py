@@ -26,8 +26,24 @@ def predict_classification(rows: pd.DataFrame, customers: pd.DataFrame, config: 
                          "probability": probability,
                          config["data"]["target_classification"]: decision})
 
+def predict_regression(rows: pd.DataFrame, customers: pd.DataFrame, config: dict) -> pd.DataFrame:
+    """ID and expected spend in the next 90 days (EUR) for EVERY row. `rows` are purchases already cleaned.
+    The model was trained on returners only: use the answer only for rows predicted to return."""
+    path = os.path.join(config["paths"]["models"], "regressor.joblib")
+    if not os.path.exists(path):
+        raise SystemExit(f"Error: {path} not found. Train it first: python main.py train --task regression")
+    prepared = prepare_rows(rows, customers, config)
+    X, _ = split_features_target(prepared, config)
+
+    model = joblib.load(path)
+    id_column = config["data"]["id_column"]
+    return pd.DataFrame({id_column: prepared[id_column].to_numpy(),
+                         config["data"]["target_regression"]: model.predict(X)})   # the model undoes log1p itself
+
+
 def predict_batch(config: dict) -> None:
-    """`python main.py predict`: writes the Kaggle submission, one row for every ID of test.csv."""
+    """`python main.py predict`: writes the Kaggle submission, one row for every ID of test.csv,
+    and the regression predictions (expected spend) of the rows predicted to return."""
     _, test, customers, _ = load_clean(config)
     result = predict_classification(test, customers, config)
 
@@ -43,6 +59,19 @@ def predict_batch(config: dict) -> None:
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
     submission.to_csv(path, index=False)
     print(f"{len(submission)} predictions -> {path}")
+
+    target = config["data"]["target_classification"]
+    returners = result[result[target] == 1]
+    if not os.path.exists(os.path.join(config["paths"]["models"], "regressor.joblib")):
+        print("Regression predictions skipped: models/regressor.joblib not found. "
+              "Train it first: python main.py train --task regression")
+        return
+    spend = predict_regression(test[test[id_column].isin(returners[id_column])], customers, config)
+    regression = returners[[id_column, target]].merge(spend, on=id_column)
+    path = config["paths"]["regression_predictions"]
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    regression.to_csv(path, index=False)
+    print(f"{len(regression)} regression predictions (rows predicted to return) -> {path}")
 
 def read_purchase(path: str, config: dict) -> pd.DataFrame:
     """One purchase from a JSON file -> a one-row table with every column of a purchase (missing = empty)."""
@@ -115,7 +144,8 @@ def predict_client(path: str, config: dict) -> None:
     print(explain_purchase(model, X_dev, row, config))
 
     if returns:
-        print("Expected spend in the next 90 days: not available yet (regression model not ready)")
+        spend = predict_regression(clean, customers, config)[config["data"]["target_regression"]].iloc[0]
+        print(f"Expected spend in the next 90 days: {spend:,.0f} EUR")
     if invalid:
         print(f"Warning: invalid value(s) ignored: {', '.join(invalid)}")
     if empty:

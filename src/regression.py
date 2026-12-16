@@ -9,8 +9,8 @@ from sklearn.feature_selection import SelectFromModel, SelectKBest, SelectorMixi
 from sklearn.ensemble import (
    GradientBoostingRegressor, HistGradientBoostingRegressor, RandomForestRegressor, 
 )
-from src.features import CustomerHistory
-from sklearn.model_selection import TimeSeriesSplit
+from src.features import CustomerHistory, RepeatHistory
+from src.classification import DayGapSplit
 from sklearn.linear_model import Ridge, Lasso
 from xgboost import XGBRegressor
 from lightgbm import LGBMRegressor
@@ -19,9 +19,19 @@ import pandas as pd
 
 
 def make_cv(cv_config: dict):
-    """time-ordered CV: each fold trains on older rows and validates on the next block
-    the rows must already be sorted by date. `gap` = rows left out between train and validation."""
-    return TimeSeriesSplit(n_splits=cv_config["n_splits"], gap=cv_config.get("gap", 0), test_size=cv_config.get('test_size'))
+    """time-ordered CV: each fold trains on older rows and validates on the next block (`test_size` rows).
+    The rows must already be sorted by date. `gap_days` = days left out between train and validation
+    (same splitter as the classification)."""
+    return DayGapSplit(cv_config["n_splits"], cv_config.get("gap_days", 0), test_size=cv_config.get("test_size"))
+
+
+def repeat_reference(df: pd.DataFrame, config: dict) -> pd.DataFrame:
+    """customer, date and 0/1 repeat flag of ALL purchases in `df` (returners and non-returners):
+    the table the regression's customer history is built from."""
+    d = config["data"]
+    return pd.DataFrame({d["customer_column"]: df[d["customer_column"]].to_numpy(),
+                         d["date_column"]: df[d["date_column"]].to_numpy(),
+                         "repeat": df[d["target_classification"]].to_numpy()})
 
 
 def split_features_target(df: pd.DataFrame, config: dict):
@@ -86,8 +96,9 @@ def build_model(model_config:dict):
         raise ValueError(f"Unknown model type: {model_type}. Options: {list(_MODELS)}")
     return _MODELS[model_type](**(model_config.get("params") or {}))
 
-def build_regression_pipeline(config, memory=None):
-    """(customer history) -> preprocessing -> (feature selection) -> model, as ONE Pipeline:"""
+def build_regression_pipeline(config, reference, memory=None):
+    """(customer history) -> preprocessing -> (feature selection) -> model, as ONE Pipeline.
+    `reference` = repeat_reference(...) of ALL rows of the fitting data (see RepeatHistory)."""
     r_config = config['regression']
     prep_config = dict(r_config['preprocessing'])       # copy: do not append to the shared config
     model = build_model(r_config["model"]) 
@@ -95,8 +106,9 @@ def build_regression_pipeline(config, memory=None):
     steps = []
     history = r_config.get("customer_history", {})
     if history.get("enabled", False):
-        steps.append(("history", CustomerHistory(config["data"]["customer_column"], config["data"]["date_column"],
-                                                 history.get("horizon_days", 90), history.get("smoothing", 5))))
+        steps.append(("history", RepeatHistory(config["data"]["customer_column"], config["data"]["date_column"],
+                                               history.get("horizon_days", 90), history.get("smoothing", 5),
+                                               reference=reference)))
         prep_config["numeric_features"] = prep_config["numeric_features"] + CustomerHistory.FEATURES
     steps.append(("prep", build_preprocessor(prep_config)))
     

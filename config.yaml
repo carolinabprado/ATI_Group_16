@@ -169,11 +169,11 @@ regression:
   cv:
     strategy: "time_series"
     n_splits: 4
-    gap: 90                     
+    gap_days: 90                # days left out between train and validation (target looks 90 days ahead)
     holdout_fraction: 0.2       # most recent 20% of train, locked until the final evaluation
     test_size: 300        # rows per validation block: first training fold ~1440 rows, validation from 2020
 
-  customer_history:
+  customer_history:                    # built from the 0/1 repeat flag of ALL training purchases (RepeatHistory)
     enabled: true
     horizon_days: 90
     smoothing: 5
