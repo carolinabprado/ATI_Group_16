@@ -5,6 +5,7 @@ Command-line entry point.
     python main.py train --task regression
     python main.py predict
     python main.py client --input new_purchase.json
+    python main.py dashboard
 """
 import argparse
 
@@ -28,6 +29,8 @@ def main():
     client = sub.add_parser("client", help="predictions for one new purchase")
     client.add_argument("--input", required=True, help="JSON file with one purchase")
 
+    sub.add_parser("dashboard", help="predictions + LIME -> outputs/dashboard/dashboard.html (needs both trained models)")
+
     parser.add_argument("--config", default="config.yaml")
     args = parser.parse_args()
     config = load_config(args.config)
@@ -50,6 +53,15 @@ def main():
     if args.command == "client":
         from src.predict import predict_client
         predict_client(args.input, config)
+        return
+
+    if args.command == "dashboard":
+        from src.dashboard import build_dashboard
+        from src.dashboard_export import export_explanations, export_predictions
+        table, extra = export_predictions(config)
+        export_explanations(table, extra, config)
+        d = config["dashboard"]
+        build_dashboard(d["predictions"], d["explanations"], d["html"], config["classification"]["threshold"])
         return
 
     # TODO: call the functions in src/ for the other commands

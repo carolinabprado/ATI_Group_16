@@ -259,6 +259,12 @@ paths:
   regression_predictions: "outputs/submissions/regression_predictions.csv"
   figures: "outputs/figures/"
 
+dashboard:                                  # python main.py dashboard  ->  one HTML file, opened by double-click
+  predictions: "outputs/dashboard/predictions.csv"
+  explanations: "outputs/dashboard/explanations.csv"     # LIME: highest, median and mean test prediction of each model
+  html: "outputs/dashboard/dashboard.html"
+  lime_rules: 5                             # rules per LIME explanation (class: num_features=5)
+
 client:
   required_fields: ["customer_id", "purchase_date", "Total a Pagar", "prior_purchase_count"]
   # a first purchase has no history yet: these are 0 in the training data (other history fields stay empty)
