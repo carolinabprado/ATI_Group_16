@@ -21,7 +21,7 @@ from src.evaluate import build_scorers, cross_validate_pipeline, cv_report, oof_
 from src.features import add_features
 from src.results import save_run, save_scores
 from src.tuning import nested_cross_validate, tune_pipeline, tuning_report
-
+from src.explain import explain_global, explain_rows
 
 def prepare_rows(df, customers, config):
     """Same steps for train, test.csv and a client purchase (cleaning happens before)."""
@@ -81,6 +81,17 @@ def train_classification(config: dict) -> None:
     model_path = os.path.join(config["paths"]["models"], "classifier.joblib")
     joblib.dump(pipeline, model_path)
     shutil.rmtree(cache, ignore_errors=True)
+
+    if (config.get("explain") or {}).get("enabled", False):
+        print("\nExplaining the final model ...", flush=True)
+        explain_dir = os.path.join(config["paths"]["figures"], f"explain_{run}")
+        explanations = explain_global(pipeline, X_dev, y_dev, cv, config, explain_dir)
+
+        ids = dev[config["data"]["id_column"]]            # to find the example purchases by id
+        rows = X_dev[ids.isin(config["explain"].get("ids") or []).to_numpy()]
+        rows.index = ids[rows.index]
+        explanations += explain_rows(pipeline, X_dev, rows, config, explain_dir)
+        report.append(explanations)
 
     runs = save_scores(c["scoreboard"], row)
     path = save_run(c["reports_dir"], run, c, "\n\n".join(report))
