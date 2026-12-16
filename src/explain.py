@@ -142,3 +142,35 @@ def explain_global(pipeline, X, y, cv, config: dict, out_dir: str, top: int = 15
             f"mean |SHAP|: average change in the probability, on {len(sample)} development rows.\n"
             + table.to_string(float_format=lambda v: f"{v:.4f}", na_rep="")
             + f"\nPlots: {out_dir}\n")
+
+
+def explain_rows(pipeline, X, rows: pd.DataFrame, config: dict, out_dir: str) -> str:
+    """
+    Explains each row of `rows` (its index names the files) with a SHAP waterfall, saved to
+    `out_dir`, and returns a report. `X` gives the background: what "an average purchase" looks like.
+    """
+    if rows.empty:
+        return ""
+    explain_config = config["explain"]
+    seed = explain_config.get("random_state")
+    categorical = config["classification"]["preprocessing"]["categorical_features"]
+    os.makedirs(out_dir, exist_ok=True)
+
+    explanation = shap_explanation(pipeline, rows, X, explain_config.get("n_background", 100), seed)
+    explanation = group_by_variable(explanation, pipeline, rows, categorical)
+    probabilities = pipeline.predict_proba(rows)[:, 1]
+
+    report = "\nLocal explanations (probability of the positive class)\n"
+    for i, row_id in enumerate(rows.index):
+        person = explanation[i]
+        shap.plots.waterfall(person, max_display=10, show=False)
+        plt.gcf().suptitle(f"SHAP: purchase {row_id}, probability {probabilities[i]:.2f}", y=1.02)
+        plt.savefig(os.path.join(out_dir, f"shap_waterfall_{row_id}.png"), dpi=150, bbox_inches="tight")
+        plt.close("all")
+
+        contributions = pd.Series(explanation.values[i], index=explanation.feature_names)
+        top = contributions.reindex(contributions.abs().sort_values(ascending=False).index)[:5]
+        report += (f"\nPurchase {row_id}: probability {probabilities[i]:.3f}\n"
+                   f"  SHAP (base {explanation.base_values[i]:.3f} + contributions = probability):\n"
+                   + "".join(f"    {name:<30s} {value:+.3f}\n" for name, value in top.items()))
+    return report + f"\nPlots: {out_dir}\n"
