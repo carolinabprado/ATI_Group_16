@@ -87,20 +87,26 @@ def tuning_report(study, nested_scores: pd.DataFrame, selection_metric: str, top
     trials = study.trials_dataframe(attrs=("number", "value", "params", "user_attrs"))
     trials = trials.rename(columns=lambda c: c.replace("params_", "").replace("user_attrs_", ""))
     trials = trials.rename(columns={"number": "trial", "value": f"mean {selection_metric}"})
+    # Optuna always maximises. For "neg_" metrics (neg_root_mean_squared_error) the study score is the
+    # negative error: show it as the error itself (lower is better); nested_scores are already flipped.
+    lower_is_better = selection_metric.startswith("neg_")
+    sign = -1 if lower_is_better else 1
+    trials[f"mean {selection_metric}"] = sign * trials[f"mean {selection_metric}"]
     inner, outer = nested_scores["inner_best"].mean(), nested_scores["validation"].mean()
+    best_word = "minimum" if lower_is_better else "maximum"
+    optimism = outer - inner if lower_is_better else inner - outer      # positive = tuning looked better than honest
     lines = [
         f"Tuning on the whole development set ({len(study.trials)} Optuna trials, metric: {selection_metric})",
         f"Best hyperparameters: {study.best_params}",
-        f"Best mean CV score:   {study.best_value:.3f}  (the minimum over all trials -- optimistic)",
+        f"Best mean CV score:   {sign * study.best_value:.3f}  (the {best_word} over all trials -- optimistic)",
         "",
         f"Top {top} trials:",
-        trials.sort_values(f"mean {selection_metric}", ascending=False).head(top)
+        trials.sort_values(f"mean {selection_metric}", ascending=lower_is_better).head(top)
               .to_string(index=False, float_format=lambda v: f"{v:.3f}"),
         "",
         "Optimism check (nested CV):",
         f"  tuning score inside the outer folds (inner_best) mean = {inner:.3f}",
         f"  honest score on the outer folds (validation)     mean = {outer:.3f}",
-        f"  optimism = {outer - inner:+.3f}   -> report the honest one",
+        f"  optimism = {optimism:+.3f}   -> report the honest one",
     ]
     return "\n".join(lines)
-

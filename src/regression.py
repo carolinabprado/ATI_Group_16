@@ -89,7 +89,7 @@ def build_model(model_config:dict):
 def build_regression_pipeline(config, memory=None):
     """(customer history) -> preprocessing -> (feature selection) -> model, as ONE Pipeline:"""
     r_config = config['regression']
-    prep_config = r_config['preprocessing']
+    prep_config = dict(r_config['preprocessing'])       # copy: do not append to the shared config
     model = build_model(r_config["model"]) 
 
     steps = []

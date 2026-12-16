@@ -4,6 +4,7 @@ import numpy as np
 import pandas as pd
 from sklearn.base import BaseEstimator, TransformerMixin
 
+
 def _ratio(a: pd.Series, b: pd.Series) -> pd.Series:
     """a / b, with NaN where b is 0 or missing (the imputer fills it later)."""
     return a / b.where(b != 0)
@@ -25,8 +26,8 @@ def add_features(df: pd.DataFrame, date_column: str = "purchase_date") -> pd.Dat
     #margin and discount share of the current purchase
     out["margin_share"] = _ratio(out["Total a Pagar"] - out["Custo"], out["Total a Pagar"])
     out["discount_share"] = _ratio(out["Total Desc_ Global"] + out["Total Desc_ Linha"], out["Total a Pagar"])
-
-     # purchase rhythm: how regular the customer is, and how often they buy per 90 days
+    
+    # purchase rhythm: how regular the customer is, and how often they buy per 90 days
     out["gap_cv"] = _ratio(out["prior_std_gap_days"], out["prior_mean_gap_days"])
     out["gap_z90"] = _ratio(90 - out["prior_mean_gap_days"], out["prior_std_gap_days"])
     out["purchases_per_90d_life"] = _ratio(out["prior_purchase_count"] * 90, out["customer_tenure_days"])
@@ -35,7 +36,6 @@ def add_features(df: pd.DataFrame, date_column: str = "purchase_date") -> pd.Dat
     if "customer_since_year" in out.columns:
         out["years_as_customer"] = date.dt.year - out["customer_since_year"]
     return out.replace([np.inf, -np.inf], np.nan)
-
 
 
 class CustomerHistory(BaseEstimator, TransformerMixin):

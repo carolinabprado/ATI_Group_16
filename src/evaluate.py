@@ -17,16 +17,15 @@ def flip_neg_scores(fold_scores, selection_metric):
     for column in list(out.columns):
         if column.startswith('neg_') and column in SHORT_NAMES.keys():
             out[column] = -out[column]
-           
+
             if column == selection_metric:  
                 sets_columns = ['train','validation']
                 if all(set_column in out.columns for set_column in sets_columns):
                     out[sets_columns] = -out[sets_columns]
                     out['gap'] = out['validation'] - out['train']
                 if 'inner_best' in out.columns:
-                    out['inner_best'] = out['inner_best']
-                
-            
+                    out['inner_best'] = -out['inner_best']      # same sign as validation (RMSE, not -RMSE)
+
     return out.rename(columns = SHORT_NAMES )
 
 def build_scorers(metrics: list) -> dict:

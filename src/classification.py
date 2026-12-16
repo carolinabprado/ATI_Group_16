@@ -16,9 +16,6 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.model_selection import TimeSeriesSplit
 from sklearn.naive_bayes import GaussianNB
 from sklearn.pipeline import Pipeline
-from sklearn.experimental import enable_iterative_imputer
-from sklearn.impute import IterativeImputer, KNNImputer, SimpleImputer
-from sklearn.ensemble import RandomForestRegressor
 from sklearn.preprocessing import MinMaxScaler, OneHotEncoder, OrdinalEncoder, RobustScaler, StandardScaler
 from sklearn.tree import DecisionTreeClassifier
 from xgboost import XGBClassifier
@@ -70,19 +67,7 @@ _SCALERS = {"none": "passthrough", "standard": StandardScaler, "minmax": MinMaxS
 _ENCODERS = {
     "onehot": lambda min_freq: OneHotEncoder(handle_unknown="infrequent_if_exist", min_frequency=min_freq,
                                              sparse_output=False),
-    "ordinal": lambda min_freq: OrdinalEncoder(handle_unknown="use_encoded_value", unknown_value=-1)
-
-}
-
-# week 10: numeric imputers, one per `numeric_strategy` (scaled first, then imputed)
-_NUMERIC_IMPUTERS = {
-    "median": lambda cfg, seed: SimpleImputer(strategy="median", add_indicator=cfg.get("missing_indicators", False)),
-    "knn": lambda cfg, seed: KNNImputer(n_neighbors=cfg.get("n_neighbors", 5)),
-    "iterative": lambda cfg, seed: IterativeImputer(max_iter=cfg.get("max_iter", 10), random_state=seed),
-    "random_forest": lambda cfg, seed: IterativeImputer(
-        estimator=RandomForestRegressor(n_estimators=cfg.get("n_estimators", 50), min_samples_leaf=5,
-                                        random_state=seed, n_jobs=-1),
-        max_iter=cfg.get("max_iter", 10), random_state=seed),
+    "ordinal": lambda min_freq: OrdinalEncoder(handle_unknown="use_encoded_value", unknown_value=-1),
 }
 # week 10: numeric imputers, one per `numeric_strategy` (scaled first, then imputed)
 _NUMERIC_IMPUTERS = {
@@ -94,9 +79,6 @@ _NUMERIC_IMPUTERS = {
                                         random_state=seed, n_jobs=-1),
         max_iter=cfg.get("max_iter", 10), random_state=seed),
 }
-
-
-
 
 def build_preprocessor(preprocessing_config: dict) -> ColumnTransformer:
     """Impute + scale the numeric columns, impute + encode the categorical ones.
@@ -109,15 +91,8 @@ def build_preprocessor(preprocessing_config: dict) -> ColumnTransformer:
     if strategy not in _NUMERIC_IMPUTERS:
         raise ValueError(f"Unknown numeric_strategy: {strategy}. Options: {list(_NUMERIC_IMPUTERS)}")
     numeric_pipeline = Pipeline([                     # week 10: scale first, then impute
-    strategy = preprocessing_config.get("numeric_strategy", "median")
-    if strategy not in _NUMERIC_IMPUTERS:
-         raise ValueError(f"Unknown numeric_strategy: {strategy}. Options: {list(_NUMERIC_IMPUTERS)}")
-
-    numeric_pipeline = Pipeline([
         ("scale", scaler),
         ("impute", _NUMERIC_IMPUTERS[strategy](preprocessing_config, preprocessing_config.get("random_state"))),
-        ("impute", _NUMERIC_IMPUTERS[strategy](preprocessing_config, preprocessing_config.get("random_state"))),
-        
     ])
     categorical_pipeline = Pipeline([
         ("impute", SimpleImputer(strategy="constant", fill_value="missing")),
@@ -153,19 +128,17 @@ class VoteSelector(SelectorMixin, BaseEstimator):
     """keeps the features chosen by at least `min_votes` of three models (random forest and
     gradient boosting: above-average importance; L1 logistic regression: non-zero coefficient)."""
 
-    def __init__(self, min_votes: int = 2, random_state=None):  #task = classification | regression
+    def __init__(self, min_votes: int = 2, random_state=None):
         self.min_votes = min_votes
         self.random_state = random_state
-       
 
     def fit(self, X, y):
-       
         forest = RandomForestClassifier(n_estimators=200, min_samples_leaf=20, random_state=self.random_state, n_jobs=-1).fit(X, y)
         booster = GradientBoostingClassifier(random_state=self.random_state).fit(X, y)
         lasso = LogisticRegression(l1_ratio=1.0, C=0.01, solver="liblinear").fit(X, y)
         self.votes_ = ((forest.feature_importances_ > forest.feature_importances_.mean()).astype(int)
-                    + (booster.feature_importances_ > booster.feature_importances_.mean())
-                    + (np.abs(lasso.coef_[0]) > 1e-8))
+                       + (booster.feature_importances_ > booster.feature_importances_.mean())
+                       + (np.abs(lasso.coef_[0]) > 1e-8))
         self.support_ = self.votes_ >= self.min_votes
         return self
 

@@ -13,8 +13,8 @@ raw data -> clean (src/data.py) -> drop columns -> join clientes.csv -> engineer
 -> keep only those samples that resulted in repeat purchases and have a current spending value(classification target = 1 and regression target != Nan )
 -> time-ordered CV of the whole pipeline on the development rows (optionally tuned, nested CV)
 -> (optional) one evaluation on the hold-out
--> refit on ALL training rows -> models/classifier.joblib
--> scoreboard row (reports/classification_runs.csv) + full report (reports/regression/)
+-> refit on ALL training rows -> models/regressor.joblib
+-> scoreboard row (reports/regression_runs.csv) + full report (reports/regression/)
 """
 import os
 import shutil
@@ -30,7 +30,6 @@ from src.evaluate import build_scorers, cross_validate_pipeline, cv_report, oof_
 from src.features import add_features
 from src.results import save_run, save_scores
 from src.tuning import nested_cross_validate, tune_pipeline, tuning_report
-import numpy as pd
 
 
 def train_regression(config: dict) -> None:
