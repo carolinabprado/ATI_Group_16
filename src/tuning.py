@@ -48,7 +48,7 @@ def tune_pipeline(pipeline, X, y, cv, scorer, search_space: dict, n_trials: int,
 
 
 def nested_cross_validate(pipeline, X, y, outer_cv, inner_cv, scorers: dict, selection_metric: str,
-                          search_space: dict, n_trials: int, random_state: int, n_jobs: int = 1):
+                          search_space: dict, n_trials: int, random_state: int, n_jobs: int = 1, task:str = 'classification'):
     """
     Honest estimate of the tuning procedure. For every outer fold: tune on the outer-training
     rows (`tune_pipeline` with `inner_cv`, on `selection_metric`), refit the best pipeline on
@@ -69,7 +69,10 @@ def nested_cross_validate(pipeline, X, y, outer_cv, inner_cv, scorers: dict, sel
 
         train_score = scorers[selection_metric](best_pipeline, X_train, y_train)
         val_scores = {name: scorer(best_pipeline, X_val, y_val) for name, scorer in scorers.items()}
-        oof_proba[val_idx] = best_pipeline.predict_proba(X_val)[:, 1]
+        if task == 'regression': #Regression doesn´t has probabilities
+            oof_proba[val_idx] = best_pipeline.predict(X_val)
+        else:
+             oof_proba[val_idx] = best_pipeline.predict_proba(X_val)[:, 1]
         rows.append({"fold": fold, "train": train_score, "validation": val_scores[selection_metric],
                      "gap": train_score - val_scores[selection_metric], **val_scores,
                      "inner_best": study.best_value, **study.best_params})
@@ -88,7 +91,7 @@ def tuning_report(study, nested_scores: pd.DataFrame, selection_metric: str, top
     lines = [
         f"Tuning on the whole development set ({len(study.trials)} Optuna trials, metric: {selection_metric})",
         f"Best hyperparameters: {study.best_params}",
-        f"Best mean CV score:   {study.best_value:.3f}  (the maximum over all trials -- optimistic)",
+        f"Best mean CV score:   {study.best_value:.3f}  (the minimum over all trials -- optimistic)",
         "",
         f"Top {top} trials:",
         trials.sort_values(f"mean {selection_metric}", ascending=False).head(top)
@@ -97,7 +100,7 @@ def tuning_report(study, nested_scores: pd.DataFrame, selection_metric: str, top
         "Optimism check (nested CV):",
         f"  tuning score inside the outer folds (inner_best) mean = {inner:.3f}",
         f"  honest score on the outer folds (validation)     mean = {outer:.3f}",
-        f"  optimism = {inner - outer:+.3f}   -> report the honest one",
+        f"  optimism = {outer - inner:+.3f}   -> report the honest one",
     ]
     return "\n".join(lines)
 
