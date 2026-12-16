@@ -162,3 +162,61 @@ client:
   zero_when_new: ["customer_tenure_days", "prior_total_spend", "purchase_count_30d", "spend_30d",
                   "purchase_count_90d", "spend_90d", "purchase_count_180d", "spend_180d",
                   "purchase_count_365d", "spend_365d"]
+  explanation:
+    top: 5          # how many reasons to show
+    strong: 0.3     # from this SHAP value on: ++ or --
+    labels:
+      "Total a Pagar": "value of this purchase"
+      "Total Portes": "shipping cost of this purchase"
+      "Total Desc_ Global": "overall discount"
+      "Total Desc_ Linha": "discount on the items"
+      "Custo": "cost of this purchase"
+      "N_ Detalhes": "number of invoice lines"
+      invoice_count_current_purchase: "invoices in this purchase"
+      days_since_previous_purchase: "days since the previous purchase"
+      customer_tenure_days: "days since the first purchase"
+      prior_purchase_count: "previous purchases"
+      prior_total_spend: "total spent before"
+      prior_mean_purchase_value: "average value of past purchases"
+      prior_std_purchase_value: "variation of past purchase values"
+      prior_min_purchase_value: "smallest past purchase"
+      prior_max_purchase_value: "largest past purchase"
+      prior_mean_gap_days: "average days between purchases"
+      prior_std_gap_days: "variation of the days between purchases"
+      purchase_count_30d: "purchases in the last 30 days"
+      spend_30d: "spend in the last 30 days"
+      purchase_count_90d: "purchases in the last 90 days"
+      spend_90d: "spend in the last 90 days"
+      purchase_count_180d: "purchases in the last 180 days"
+      spend_180d: "spend in the last 180 days"
+      purchase_count_365d: "purchases in the last 365 days"
+      spend_365d: "spend in the last 365 days"
+      purchase_month: "month of the purchase"
+      purchase_weekday: "weekday of the purchase (0 = Monday)"
+      overdue_ratio: "current gap compared with the usual one"
+      spend_trend_90_365: "share of the year's spend made recently"
+      count_trend_90_365: "share of the year's purchases made recently"
+      value_vs_mean: "this purchase compared with the average"
+      margin_share: "margin of this purchase"
+      discount_share: "discount share of this purchase"
+      years_as_customer: "years as a customer"
+      gap_cv: "irregularity of the purchase rhythm"
+      gap_z90: "how well the usual rhythm fits in 90 days"
+      purchases_per_90d_life: "average purchases per 90 days"
+      hist_known_purchases: "past purchases with a known outcome"
+      hist_repeat_rate: "return rate estimated from history (0 to 1)"
+      hist_last_outcome: "returned after the last known purchase (1 = yes)"
+      payment_type: "payment type"
+      salesperson: "salesperson"
+      transport_method: "transport method"
+      country_or_region: "country or region"
+      commercial_region: "commercial region"
+      island: "island"
+
+explain: 
+  enabled: true
+  n_rows: 1000
+  n_background: 100
+  n_repeats: 5
+  random_state: 42
+  ids: [10001650, 10004971] # one high (0.90) and one low (0.15) probability
