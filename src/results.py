@@ -19,6 +19,6 @@ def save_run(results_dir: str, run: str, settings: dict, report_text: str) -> st
     """Writes `results_dir/run_<run>.txt`: the settings used (as YAML) + the report."""
     os.makedirs(results_dir, exist_ok=True)
     path = os.path.join(results_dir, f"run_{run}.txt")
-    with open(path, "w") as f:
+    with open(path, "w", encoding="utf-8") as f:
         f.write(f"Run: {run}\n" + yaml.safe_dump(settings, sort_keys=False) + "=" * 60 + "\n\n" + report_text)
     return path

@@ -186,7 +186,7 @@ regression:
     random_state: 42
 
   preprocessing:
-    encoder: "onehot"                  # onehot | ordinal |catboost
+    encoder: "onehot"                  # onehot | ordinal
     scaler: "standard"                 # none | standard | minmax | robust
     min_frequency: 20                  # one-hot: rarer categories are grouped as "infrequent"
     missing_indicators: false          # adds a was_missing flag per numeric column with NaN

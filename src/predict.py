@@ -12,12 +12,23 @@ from src.classification import split_features_target, time_holdout_split
 from src.train_classification import prepare_rows
 from src.explain import explain_purchase
 
+_MODEL_FILES = {"classification": "classifier.joblib", "regression": "regressor.joblib"}
+
+
+def load_model(task: str, config: dict):
+    """The saved model of `task`, or a clear message when `train` has not been run yet."""
+    path = os.path.join(config["paths"]["models"], _MODEL_FILES[task])
+    if not os.path.exists(path):
+        raise SystemExit(f"Error: {path} not found. Run first: python main.py train --task {task}")
+    return joblib.load(path)
+
+
 def predict_classification(rows: pd.DataFrame, customers: pd.DataFrame, config: dict) -> pd.DataFrame:
     """ID, probability and 0/1 decision for EVERY row. `rows` are purchases already cleaned."""
     prepared = prepare_rows(rows, customers, config)
     X, _ = split_features_target(prepared, config)
 
-    model = joblib.load(os.path.join(config["paths"]["models"], "classifier.joblib"))
+    model = load_model("classification", config)
     probability = model.predict_proba(X)[:, 1]
     decision = (probability >= config["classification"]["threshold"]).astype(int)
 
@@ -32,7 +43,7 @@ def predict_spend(rows: pd.DataFrame, customers: pd.DataFrame, config: dict) -> 
     prepared = prepare_rows(rows, customers, config)
     X, _ = split_features_target(prepared, config)      # the same columns as for the classifier: ids and both targets out
 
-    model = joblib.load(os.path.join(config["paths"]["models"], "regressor.joblib"))
+    model = load_model("regression", config)
     spend = np.maximum(model.predict(X), 0)             # a spend cannot be negative
 
     id_column = config["data"]["id_column"]
@@ -130,7 +141,7 @@ def predict_client(path: str, config: dict) -> None:
     print(f"Decision: {'WILL return' if returns else 'will NOT return'} "
           f"(threshold {config['classification']['threshold']})")
     
-    model = joblib.load(os.path.join(config["paths"]["models"], "classifier.joblib"))
+    model = load_model("classification", config)
     train, _, _, _ = load_clean(config)          # background: the same development rows as in training
     dev, _ = time_holdout_split(prepare_rows(train, customers, config), data["date_column"],
                                 config["cv"]["holdout_fraction"])
