@@ -155,21 +155,21 @@ regression:
   evaluate_holdout: false 
 
   model:
-    log_target: true
-    type: "xgboost"                            #dummy | ridge | random_forest | hist_gb | xgboost | lightgbm
-    params: {n_estimators: 300, learning_rate: 0.05, max_depth: 4, random_state: 42, n_jobs: -1}
-    #Other models (type/hyperparameters)
-    #dummy: {strategy: "mean"}
-    #ridge: {alpha: 1.0}
-    #random_forest: {n_estimators: 300, min_samples_leaf: 5, random_state: 42, n_jobs: -1}
-    #hist_gb: {random_state: 42, loss: "squared_error"}
-    #xgboost: {n_estimators: 300, learning_rate: 0.05, max_depth: 4, random_state: 42, n_jobs: -1}
-    #lightgbm: {random_state: 42, max_depth: -1}
+    log_target: false                  # not in class: the target is used as it is
+    type: "xgboost"                    # dummy | decision_tree | random_forest | gradient_boosting | hist_gradient_boosting | xgboost
+    params: {random_state: 42}
+    # params for each model:
+    #dummy: {}
+    #decision_tree: {random_state: 42}
+    #random_forest: {random_state: 42, n_jobs: -1}
+    #gradient_boosting: {random_state: 42}
+    #hist_gradient_boosting: {random_state: 42}
+    #xgboost: {random_state: 42, n_jobs: -1}
 
   cv:
     strategy: "time_series"
     n_splits: 4
-    gap: 90                     
+    gap_days: 90                # days left out between train and validation (the target looks 90 days ahead)
     holdout_fraction: 0.2       # most recent 20% of train, locked until the final evaluation
     test_size: 300        # rows per validation block: first training fold ~1440 rows, validation from 2020
 
@@ -179,9 +179,8 @@ regression:
     smoothing: 5
 
   feature_selection:
-    enabled: true
-    method: "vote"                     # vote | kbest | from_model
-    min_votes: 2
+    enabled: false
+    method: "from_model"               # kbest | from_model (the same as in the classification)
     k: 15
     threshold: "mean"
     random_state: 42
@@ -191,6 +190,9 @@ regression:
     scaler: "standard"                 # none | standard | minmax | robust
     min_frequency: 20                  # one-hot: rarer categories are grouped as "infrequent"
     missing_indicators: false          # adds a was_missing flag per numeric column with NaN
+    numeric_strategy: "iterative"      # same imputer as the classification
+    max_iter: 10
+    random_state: 42
     
     numeric_features: [
       "Total a Pagar", "Total Portes", "Total Desc_ Global", "Total Desc_ Linha", "Custo",
@@ -202,7 +204,7 @@ regression:
       "purchase_count_180d", "spend_180d", "purchase_count_365d", "spend_365d",
       # engineered (src/features.py)
       "purchase_month", "purchase_weekday", "overdue_ratio", "spend_trend_90_365", "count_trend_90_365",
-      "value_vs_mean", "margin_share", "discount_share", "years_as_customer",
+      "value_vs_mean", "margin_share", "discount_share", "years_as_customer", "gap_cv", "gap_z90", "purchases_per_90d_life",
     ]
     categorical_features: ["payment_type", "salesperson", "transport_method",
                            "country_or_region", "commercial_region", "island"]
@@ -213,15 +215,28 @@ regression:
     random_state: 42                                  # seeds the sampler and those folds
     # Keys are Pipeline parameter names. Types: int / float (low, high, log) or categorical (choices).
     search_spaces:
-      
-      ridge:
-        model__alpha: {type: float, low: 1.0e-5, high: 10.0, log: true} 
-     
+      decision_tree:
+        model__max_depth: {type: int, low: 1, high: 20}
+        model__min_samples_leaf: {type: int, low: 1, high: 200, log: true}
+
       random_forest:
-        
-        model__max_depth: {type: categorical, choices: [3, 5, 8, 12, null]}   # null = None (no limit)
-        model__min_samples_leaf: {type: int, low: 1, high: 100, log: true}
-        model__max_features: {type: categorical, choices: ["sqrt", "log2", 0.5, 1.0]}
+        model__max_depth: {type: int, low: 2, high: 30}
+        model__min_samples_leaf: {type: int, low: 1, high: 200, log: true}
+        model__max_features: {type: categorical, choices: ["sqrt", 0.5, 1.0]}
+
+      gradient_boosting:
+        model__n_estimators: {type: int, low: 25, high: 500, log: true}
+        model__learning_rate: {type: float, low: 0.01, high: 0.5, log: true}
+        model__max_depth: {type: int, low: 1, high: 6}
+        model__min_samples_leaf: {type: int, low: 1, high: 200, log: true}
+        model__subsample: {type: float, low: 0.5, high: 1.0}
+
+      hist_gradient_boosting:
+        model__max_iter: {type: int, low: 25, high: 500, log: true}
+        model__learning_rate: {type: float, low: 0.01, high: 0.5, log: true}
+        model__max_leaf_nodes: {type: int, low: 2, high: 63, log: true}
+        model__min_samples_leaf: {type: int, low: 5, high: 200, log: true}
+        model__l2_regularization: {type: float, low: 0.000001, high: 10.0, log: true}
 
       xgboost:
         model__n_estimators: {type: int, low: 50, high: 600, log: true}
@@ -233,26 +248,8 @@ regression:
         model__reg_lambda: {type: float, low: 0.01, high: 10.0, log: true}
         model__reg_alpha: {type: float, low: 0.001, high: 10.0, log: true}
         model__gamma: {type: float, low: 0.0, high: 5.0}
-
-      hist_gb:
-        model__max_iter: {type: int, low: 25, high: 500, log: true}
-        model__learning_rate: {type: float, low: 0.01, high: 0.5, log: true}
-        model__max_leaf_nodes: {type: int, low: 2, high: 63, log: true}
-        model__min_samples_leaf: {type: int, low: 5, high: 200, log: true}
-        model__l2_regularization: {type: float, low: 0.000001, high: 10.0, log: true}
-
-      lightgbm:
-        model__n_estimators: {type: int, low: 50, high: 600, log: true}
-        model__learning_rate: {type: float, low: 0.01, high: 0.3, log: true}
-        model__num_leaves: {type: int, low: 10, high: 1000, log: true}
-        model__min_child_samples: {type: int, low: 5, high: 200, log: true}
-        model__min_split_gain: {type: float, low: 0.0, high: 5.0}
-        model__colsample_bytree: {type: float, low: 0.5, high: 1.0}
-        model__reg_lambda: {type: float, low: 0.01, high: 10.0, log: true}
-        model__reg_alpha: {type: float, low: 0.001, high: 10.0, log: true}
         
 
-      
 paths:
   models: "models/"
   submission: "outputs/submissions/submission.csv"
@@ -321,4 +318,5 @@ explain:
   n_background: 100
   n_repeats: 5
   random_state: 42
-  ids: [10001650, 10004971] # one high (0.90) and one low (0.15) probability
+  classification_ids: [10001650, 10004971]  # one high (0.90) and one low (0.15) probability
+  regression_ids: [10007203, 10002497]      # one high (12,854 EUR) and one low (176 EUR) expected spend

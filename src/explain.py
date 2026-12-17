@@ -50,19 +50,24 @@ def permutation_importances(pipeline, X, y, cv, scoring: str, columns: list, n_r
             .sort_values("importance", ascending=False))
 
 
-def shap_explanation(pipeline, X, X_background, n_background: int = 100, random_state=None) -> shap.Explanation:
+def shap_explanation(pipeline, X, X_background, n_background: int = 100, random_state=None,
+                     task: str = "classification") -> shap.Explanation:
     """
-    SHAP values of the probability of the positive class for the rows of `X`: the base value
-    (average over the background rows) plus the contributions equals the model's probability.
+    SHAP values for the rows of `X`: the base value (average over the background rows) plus the
+    contributions equals the model's output: the probability of the positive class
+    (classification) or the predicted value in the target's own unit, EUR (regression).
     """
     Z = model_input(pipeline, X)
     background = model_input(pipeline, X_background.sample(min(n_background, len(X_background)),
                                                            random_state=random_state))
     model = pipeline[-1]
+    classification = task == "classification"
     try:
-        explanation = shap.TreeExplainer(model, data=background, model_output="probability")(Z)
+        explanation = shap.TreeExplainer(model, data=background,
+                                         model_output="probability" if classification else "raw")(Z)
     except Exception:                                   # a model TreeExplainer doesn't support
-        explainer = shap.Explainer(lambda z: model.predict_proba(z)[:, 1], background.to_numpy(),
+        predict = (lambda z: model.predict_proba(z)[:, 1]) if classification else model.predict
+        explainer = shap.Explainer(predict, background.to_numpy(),
                                    feature_names=list(Z.columns), seed=random_state)
         explanation = explainer(Z.to_numpy())
     if explanation.values.ndim == 3:                    # one set of values per class: keep the positive class
@@ -82,7 +87,7 @@ def group_by_variable(explanation, pipeline, X: pd.DataFrame, categorical: list)
                             feature_names=list(totals.columns))
 
 
-def plot_rankings(table: pd.DataFrame, metric: str, path: str) -> None:
+def plot_rankings(table: pd.DataFrame, metric: str, path: str, unit: str = "the probability") -> None:
     """Saves the two global rankings side by side: permutation importance and mean |SHAP|."""
     table = table.iloc[::-1]
     fig, (left, right) = plt.subplots(1, 2, sharey=True, figsize=(11, 0.4 * len(table) + 1.6))
@@ -91,22 +96,24 @@ def plot_rankings(table: pd.DataFrame, metric: str, path: str) -> None:
     left.set_xlabel(f"drop in {metric} when the column is shuffled")
     left.set_title("Permutation importance: helps the model be right")
     right.barh(table.index, table["mean_abs_shap"].fillna(0), color="#eb6834")
-    right.set_xlabel("mean |SHAP| (change in the probability)")
+    right.set_xlabel(f"mean |SHAP| (change in {unit})")
     right.set_title("SHAP: moves the predictions")
     fig.tight_layout()
     fig.savefig(path, dpi=150)
     plt.close(fig)
 
 
-def explain_global(pipeline, X, y, cv, config: dict, out_dir: str, top: int = 15) -> str:
+def explain_global(pipeline, X, y, cv, config: dict, out_dir: str, top: int = 15,
+                   task: str = "classification") -> str:
     """
     Saves the global explanations of the fitted pipeline to `out_dir` and returns a report
     comparing the two rankings. The plots show the `top` variables (there are too many for all).
     """
     explain_config = config["explain"]
     seed = explain_config.get("random_state")
-    preprocessing = config["classification"]["preprocessing"]
-    metric = config["classification"]["selection_metric"]
+    preprocessing = config[task]["preprocessing"]
+    metric = config[task]["selection_metric"]
+    unit = "the probability" if task == "classification" else "EUR"
     os.makedirs(out_dir, exist_ok=True)
 
     columns = input_columns(preprocessing)
@@ -115,7 +122,7 @@ def explain_global(pipeline, X, y, cv, config: dict, out_dir: str, top: int = 15
     importances = permutation_importances(pipeline, X, y, cv, metric, columns,
                                           explain_config.get("n_repeats", 5), seed)
     sample = X.sample(min(explain_config.get("n_rows", 1000), len(X)), random_state=seed)
-    explanation = shap_explanation(pipeline, sample, X, explain_config.get("n_background", 100), seed)
+    explanation = shap_explanation(pipeline, sample, X, explain_config.get("n_background", 100), seed, task)
     explanation = group_by_variable(explanation, pipeline, sample, preprocessing["categorical_features"])
     mean_abs_shap = pd.Series(np.abs(explanation.values).mean(axis=0), index=explanation.feature_names)
 
@@ -136,15 +143,16 @@ def explain_global(pipeline, X, y, cv, config: dict, out_dir: str, top: int = 15
 
     table = importances.join(mean_abs_shap.rename("mean_abs_shap"), how="outer")
     table = table.sort_values("importance", ascending=False)
-    plot_rankings(table.head(top), metric, os.path.join(out_dir, "rankings.png"))
+    plot_rankings(table.head(top), metric, os.path.join(out_dir, "rankings.png"), unit)
     return ("\nGlobal explanations of the final model\n"
             f"Permutation importance: drop in {metric} on the validation rows of each fold.\n"
-            f"mean |SHAP|: average change in the probability, on {len(sample)} development rows.\n"
+            f"mean |SHAP|: average change in {unit}, on {len(sample)} development rows.\n"
             + table.to_string(float_format=lambda v: f"{v:.4f}", na_rep="")
             + f"\nPlots: {out_dir}\n")
 
 
-def explain_rows(pipeline, X, rows: pd.DataFrame, config: dict, out_dir: str) -> str:
+def explain_rows(pipeline, X, rows: pd.DataFrame, config: dict, out_dir: str,
+                 task: str = "classification") -> str:
     """
     Explains each row of `rows` (its index names the files) with a SHAP waterfall, saved to
     `out_dir`, and returns a report. `X` gives the background: what "an average purchase" looks like.
@@ -153,26 +161,29 @@ def explain_rows(pipeline, X, rows: pd.DataFrame, config: dict, out_dir: str) ->
         return ""
     explain_config = config["explain"]
     seed = explain_config.get("random_state")
-    categorical = config["classification"]["preprocessing"]["categorical_features"]
+    categorical = config[task]["preprocessing"]["categorical_features"]
     os.makedirs(out_dir, exist_ok=True)
 
-    explanation = shap_explanation(pipeline, rows, X, explain_config.get("n_background", 100), seed)
+    explanation = shap_explanation(pipeline, rows, X, explain_config.get("n_background", 100), seed, task)
     explanation = group_by_variable(explanation, pipeline, rows, categorical)
-    probabilities = pipeline.predict_proba(rows)[:, 1]
+    if task == "classification":
+        predictions, what, fmt = pipeline.predict_proba(rows)[:, 1], "probability", ".3f"
+    else:                                   # the expected spend, in EUR
+        predictions, what, fmt = pipeline.predict(rows), "expected spend (EUR)", ",.0f"
 
-    report = "\nLocal explanations (probability of the positive class)\n"
+    report = f"\nLocal explanations ({what})\n"
     for i, row_id in enumerate(rows.index):
         person = explanation[i]
         shap.plots.waterfall(person, max_display=10, show=False)
-        plt.gcf().suptitle(f"SHAP: purchase {row_id}, probability {probabilities[i]:.2f}", y=1.02)
+        plt.gcf().suptitle(f"SHAP: purchase {row_id}, {what} {predictions[i]:{fmt}}", y=1.02)
         plt.savefig(os.path.join(out_dir, f"shap_waterfall_{row_id}.png"), dpi=150, bbox_inches="tight")
         plt.close("all")
 
         contributions = pd.Series(explanation.values[i], index=explanation.feature_names)
         top = contributions.reindex(contributions.abs().sort_values(ascending=False).index)[:5]
-        report += (f"\nPurchase {row_id}: probability {probabilities[i]:.3f}\n"
-                   f"  SHAP (base {explanation.base_values[i]:.3f} + contributions = probability):\n"
-                   + "".join(f"    {name:<30s} {value:+.3f}\n" for name, value in top.items()))
+        report += (f"\nPurchase {row_id}: {what} {predictions[i]:{fmt}}\n"
+                   f"  SHAP (base {explanation.base_values[i]:{fmt}} + contributions = {what}):\n"
+                   + "".join(f"    {name:<30s} {value:+{fmt}}\n" for name, value in top.items()))
     return report + f"\nPlots: {out_dir}\n"
 
 def explain_purchase(pipeline, X_background, row: pd.DataFrame, config: dict) -> str:
