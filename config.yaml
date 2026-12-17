@@ -179,7 +179,7 @@ regression:
     smoothing: 5
 
   feature_selection:
-    enabled: true
+    enabled: false
     method: "from_model"               # kbest | from_model (the same as in the classification)
     k: 15
     threshold: "mean"
