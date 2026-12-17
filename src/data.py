@@ -2,6 +2,7 @@
 import pandas as pd
 
 from src.cleaning import clean_customers, clean_dataset, drop_duplicate_rows, drop_empty_rows
+from src.features import add_features
 
 
 def load_raw(config: dict):
@@ -43,3 +44,12 @@ def drop_columns(df: pd.DataFrame, config: dict) -> pd.DataFrame:
     """Feature-selection step, applied AFTER cleaning (cleaning needs these columns for its identities).
     Same list for train, validation, test and client input."""
     return df.drop(columns=[c for c in config["data"].get("drop_columns", []) if c in df.columns])
+
+
+def prepare_rows(df: pd.DataFrame, customers: pd.DataFrame, config: dict) -> pd.DataFrame:
+    """Same steps for train, test.csv and a client purchase (cleaning happens before):
+    drop the columns we do not use, join clientes.csv, add the engineered features."""
+    df = drop_columns(df, config)
+    keep = [config["data"]["customer_column"]] + config["data"].get("customer_columns", [])
+    df = join_customers(df, customers[keep], config["data"]["customer_column"])
+    return add_features(df, config["data"]["date_column"])

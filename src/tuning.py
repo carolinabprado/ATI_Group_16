@@ -2,7 +2,6 @@
 Hyperparameter tuning (week 5) -- an Optuna study on the development set, every candidate
 scored by CV of the whole pipeline, plus nested CV for an honest score of the procedure.
 From week 7 tuning maximises the selection metric's scorer, and nested CV scores every metric.
-See Practical/W5/notebooks/04_hyperparameter_tuning.ipynb for the full walkthrough.
 """
 import numpy as np
 import pandas as pd
@@ -48,17 +47,17 @@ def tune_pipeline(pipeline, X, y, cv, scorer, search_space: dict, n_trials: int,
 
 
 def nested_cross_validate(pipeline, X, y, outer_cv, inner_cv, scorers: dict, selection_metric: str,
-                          search_space: dict, n_trials: int, random_state: int, n_jobs: int = 1, task:str = 'classification'):
+                          search_space: dict, n_trials: int, random_state: int, n_jobs: int = 1, task: str = "classification"):
     """
     Honest estimate of the tuning procedure. For every outer fold: tune on the outer-training
     rows (`tune_pipeline` with `inner_cv`, on `selection_metric`), refit the best pipeline on
     them, and score it on the outer-validation rows, which took no part in the tuning.
 
-    Returns (fold_scores, oof_proba), as `cross_validate_pipeline` does, with two extra kinds
+    Returns (fold_scores, oof_pred), as `cross_validate_pipeline` does, with two extra kinds
     of columns: `inner_best` (the tuning score inside that fold) and the hyperparameters chosen.
     """
     rows = []
-    oof_proba = np.full(len(X), np.nan)
+    oof_pred = np.full(len(X), np.nan)
     for fold, (train_idx, val_idx) in enumerate(outer_cv.split(X, y), start=1):
         X_train, y_train = X.iloc[train_idx], y.iloc[train_idx]
         X_val, y_val = X.iloc[val_idx], y.iloc[val_idx]
@@ -69,14 +68,14 @@ def nested_cross_validate(pipeline, X, y, outer_cv, inner_cv, scorers: dict, sel
 
         train_score = scorers[selection_metric](best_pipeline, X_train, y_train)
         val_scores = {name: scorer(best_pipeline, X_val, y_val) for name, scorer in scorers.items()}
-        if task == 'regression': #Regression doesn´t has probabilities
-            oof_proba[val_idx] = best_pipeline.predict(X_val)
+        if task == "regression": # regression has no probabilities
+            oof_pred[val_idx] = best_pipeline.predict(X_val)
         else:
-             oof_proba[val_idx] = best_pipeline.predict_proba(X_val)[:, 1]
+            oof_pred[val_idx] = best_pipeline.predict_proba(X_val)[:, 1]
         rows.append({"fold": fold, "train": train_score, "validation": val_scores[selection_metric],
                      "gap": train_score - val_scores[selection_metric], **val_scores,
                      "inner_best": study.best_value, **study.best_params})
-    return pd.DataFrame(rows), oof_proba
+    return pd.DataFrame(rows), oof_pred
 
 
 def tuning_report(study, nested_scores: pd.DataFrame, selection_metric: str, top: int = 5) -> str:

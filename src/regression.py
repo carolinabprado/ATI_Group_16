@@ -2,25 +2,16 @@
 
 import numpy as np
 import pandas as pd
-
+from sklearn.compose import TransformedTargetRegressor
+from sklearn.dummy import DummyRegressor
+from sklearn.ensemble import GradientBoostingRegressor, HistGradientBoostingRegressor, RandomForestRegressor
+from sklearn.feature_selection import SelectFromModel, SelectKBest, f_regression
+from sklearn.pipeline import Pipeline
+from sklearn.tree import DecisionTreeRegressor
 from xgboost import XGBRegressor
 
-from sklearn.compose import TransformedTargetRegressor
-from sklearn.pipeline import Pipeline
-from src.classification import DayGapSplit, build_preprocessor
-from sklearn.dummy import DummyRegressor
-from sklearn.feature_selection import SelectFromModel, SelectKBest, f_regression
-from sklearn.ensemble import (
-   GradientBoostingRegressor, HistGradientBoostingRegressor, RandomForestRegressor, 
-)
+from src.classification import build_preprocessor
 from src.features import CustomerHistory
-from sklearn.model_selection import TimeSeriesSplit
-from sklearn.tree import DecisionTreeRegressor
-
-
-def make_cv(cv_config: dict):
-    """time-ordered CV with a gap in DAYS (same as the classification); each validation block has `test_size` rows"""
-    return DayGapSplit(cv_config["n_splits"], cv_config.get("gap_days", 0), test_size=cv_config.get("test_size"))
 
 
 def split_features_target(df: pd.DataFrame, config: dict):

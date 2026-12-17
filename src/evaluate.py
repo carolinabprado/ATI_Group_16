@@ -9,7 +9,8 @@ from sklearn.metrics import classification_report, confusion_matrix, fbeta_score
 from sklearn.model_selection import cross_validate
 from sklearn.metrics import root_mean_squared_error, mean_absolute_error, r2_score
 
-SHORT_NAMES = {'neg_root_mean_squared_error':'RMSE', 'neg_mean_absolute_error':'MAE'}
+SHORT_NAMES = {"neg_root_mean_squared_error": "RMSE", "neg_mean_absolute_error": "MAE"}
+
 
 def flip_neg_scores(fold_scores, selection_metric):
     """ Turning sklearn metrics's scores into positive values(RMSE, MAE)"""
@@ -42,17 +43,18 @@ def build_scorers(metrics: list) -> dict:
     return scorers
 
 
-def cross_validate_pipeline(pipeline, X, y, cv, scorers: dict, selection_metric: str, n_jobs: int = 1, task:str = 'classification'):
+def cross_validate_pipeline(pipeline, X, y, cv, scorers: dict, selection_metric: str, n_jobs: int = 1, task: str = "classification"):
     """
     Fits a fresh copy of `pipeline` (preprocessing included) on each fold's training part and
     scores it on that fold's validation part, on every metric in `scorers`.
 
-    Returns (fold_scores, oof_proba):
+    Returns (fold_scores, oof_pred):
       - fold_scores: one row per fold with the validation score of every metric, plus the
         train score and train-validation gap of `selection_metric`;
-      - oof_proba: out-of-fold probability of the positive class for every row, from the
-        fold model that did not train on it. `cv` must be a partition (each row validated
-        at most once); rows never validated stay NaN.
+      - oof_pred: the out-of-fold prediction of every row, from the fold model that did not
+        train on it: the probability of the positive class (classification) or the predicted
+        value (regression). `cv` must be a partition (each row validated at most once); rows
+        never validated stay NaN.
     """
     scores = cross_validate(pipeline, X, y, cv=cv, scoring=scorers, return_train_score=True,
                             return_estimator=True, return_indices=True, n_jobs=n_jobs)

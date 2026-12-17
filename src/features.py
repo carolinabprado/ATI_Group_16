@@ -54,6 +54,9 @@ class CustomerHistory(BaseEstimator, TransformerMixin):
                             (`smoothing` = how many "average" purchases are mixed in); new
                             customers get the overall rate
       hist_last_outcome     outcome of the most recent known purchase (NaN if none)
+
+    In the regression `y` is the spend (EUR), so `hist_repeat_rate` is the smoothed mean past
+    spend and `hist_last_outcome` the last spend; the names are kept so one class serves both models.
     """
 
     FEATURES = ["hist_known_purchases", "hist_repeat_rate", "hist_last_outcome"]

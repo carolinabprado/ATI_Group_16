@@ -16,19 +16,11 @@ from datetime import datetime
 import joblib
 
 from src.classification import build_pipeline, make_cv, split_features_target, time_holdout_split
-from src.data import drop_columns, join_customers, load_clean
+from src.data import load_clean, prepare_rows
 from src.evaluate import build_scorers, cross_validate_pipeline, cv_report, oof_classification_report
-from src.features import add_features
 from src.results import save_run, save_scores
 from src.tuning import nested_cross_validate, tune_pipeline, tuning_report
 from src.explain import explain_global, explain_rows
-
-def prepare_rows(df, customers, config):
-    """Same steps for train, test.csv and a client purchase (cleaning happens before)."""
-    df = drop_columns(df, config) # remove useless columns (random_noise, addresses...)
-    keep = [config["data"]["customer_column"]] + config["data"].get("customer_columns", []) # add 4 columns from clientes.csv
-    df = join_customers(df, customers[keep], config["data"]["customer_column"]) # add engineered features
-    return add_features(df, config["data"]["date_column"])
 
 
 def train_classification(config: dict) -> None:

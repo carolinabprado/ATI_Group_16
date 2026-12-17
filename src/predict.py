@@ -6,10 +6,9 @@ import numpy as np
 import joblib
 import pandas as pd
 
-from src.data import load_clean
+from src.data import load_clean, prepare_rows
 from src.cleaning import clean_customers, clean_dataset
 from src.classification import split_features_target, time_holdout_split
-from src.train_classification import prepare_rows
 from src.explain import explain_purchase
 
 _MODEL_FILES = {"classification": "classifier.joblib", "regression": "regressor.joblib"}

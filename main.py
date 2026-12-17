@@ -4,7 +4,7 @@ Command-line entry point.
     python main.py train --task classification
     python main.py train --task regression
     python main.py predict
-    python main.py client --input new_purchase.json
+    python main.py client --input examples/new_customer.json
 """
 import argparse
 
@@ -51,9 +51,6 @@ def main():
         from src.predict import predict_client
         predict_client(args.input, config)
         return
-
-    # TODO: call the functions in src/ for the other commands
-    raise NotImplementedError(f"'{args.command}' not implemented yet")
 
 
 if __name__ == "__main__":

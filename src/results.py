@@ -1,5 +1,6 @@
 """Saving each run: one row on the scoreboard CSV + the full text report.
-Adapted from my ETAI-Pipeline src/results.py (week 7)."""
+Adapted from the course's ETAI-Pipeline src/results.py (week 7)."""
+
 import os
 
 import pandas as pd
