@@ -37,6 +37,11 @@ def main():
         train_classification(config)
         return
 
+    if args.command == "train" and args.task == "regression":
+        from src.train_regression import train_regression
+        train_regression(config)
+        return
+
     if args.command == "predict":
         from src.predict import predict_batch
         predict_batch(config)
@@ -46,7 +51,7 @@ def main():
         from src.predict import predict_client
         predict_client(args.input, config)
         return
-    
+
     # TODO: call the functions in src/ for the other commands
     raise NotImplementedError(f"'{args.command}' not implemented yet")
 

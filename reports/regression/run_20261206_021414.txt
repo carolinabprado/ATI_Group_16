@@ -1,0 +1,227 @@
+Run: 20261206_021414
+selection_metric: neg_root_mean_squared_error
+metrics:
+- neg_root_mean_squared_error
+- neg_mean_absolute_error
+- r2
+scoreboard: reports/regression_runs.csv
+reports_dir: reports/regression
+model:
+  log_target: true
+  type: dummy
+  params:
+    strategy: mean
+feature_selection:
+  enabled: true
+  method: vote
+  min_votes: 2
+  k: 15
+  threshold: mean
+  random_state: 42
+preprocessing:
+  encoder: onehot
+  scaler: none
+  min_frequency: 20
+  missing_indicators: false
+  numeric_features:
+  - Total a Pagar
+  - Total Portes
+  - Total Desc_ Global
+  - Total Desc_ Linha
+  - Custo
+  - N_ Detalhes
+  - invoice_count_current_purchase
+  - days_since_previous_purchase
+  - customer_tenure_days
+  - prior_purchase_count
+  - prior_total_spend
+  - prior_mean_purchase_value
+  - prior_std_purchase_value
+  - prior_min_purchase_value
+  - prior_max_purchase_value
+  - prior_mean_gap_days
+  - prior_std_gap_days
+  - purchase_count_30d
+  - spend_30d
+  - purchase_count_90d
+  - spend_90d
+  - purchase_count_180d
+  - spend_180d
+  - purchase_count_365d
+  - spend_365d
+  - purchase_month
+  - purchase_weekday
+  - overdue_ratio
+  - spend_trend_90_365
+  - count_trend_90_365
+  - value_vs_mean
+  - margin_share
+  - discount_share
+  - years_as_customer
+  categorical_features:
+  - payment_type
+  - salesperson
+  - transport_method
+  - country_or_region
+  - commercial_region
+  - island
+tuning:
+  enabled: false
+  n_trials: 15
+  n_splits: 5
+  random_state: 42
+  search_spaces:
+    ridge:
+      model__alpha:
+        type: float
+        low: 1.0e-05
+        high: 10.0
+        log: true
+    random_forest:
+      model__max_depth:
+        type: categorical
+        choices:
+        - 3
+        - 5
+        - 8
+        - 12
+        - null
+      model__min_samples_leaf:
+        type: int
+        low: 1
+        high: 100
+        log: true
+      model__max_features:
+        type: categorical
+        choices:
+        - sqrt
+        - log2
+        - 0.5
+        - 1.0
+    xgboost:
+      model__n_estimators:
+        type: int
+        low: 50
+        high: 600
+        log: true
+      model__learning_rate:
+        type: float
+        low: 0.01
+        high: 0.3
+        log: true
+      model__max_depth:
+        type: int
+        low: 1
+        high: 8
+      model__min_child_weight:
+        type: float
+        low: 1.0
+        high: 50.0
+        log: true
+      model__subsample:
+        type: float
+        low: 0.5
+        high: 1.0
+      model__colsample_bytree:
+        type: float
+        low: 0.5
+        high: 1.0
+      model__reg_lambda:
+        type: float
+        low: 0.01
+        high: 10.0
+        log: true
+      model__reg_alpha:
+        type: float
+        low: 0.001
+        high: 10.0
+        log: true
+      model__gamma:
+        type: float
+        low: 0.0
+        high: 5.0
+    hist_gb:
+      model__max_iter:
+        type: int
+        low: 25
+        high: 500
+        log: true
+      model__learning_rate:
+        type: float
+        low: 0.01
+        high: 0.5
+        log: true
+      model__max_leaf_nodes:
+        type: int
+        low: 2
+        high: 63
+        log: true
+      model__min_samples_leaf:
+        type: int
+        low: 5
+        high: 200
+        log: true
+      model__l2_regularization:
+        type: float
+        low: 1.0e-06
+        high: 10.0
+        log: true
+    lightgbm:
+      model__n_estimators:
+        type: int
+        low: 50
+        high: 600
+        log: true
+      model__learning_rate:
+        type: float
+        low: 0.01
+        high: 0.3
+        log: true
+      model__num_leaves:
+        type: int
+        low: 10
+        high: 1000
+        log: true
+      model__min_child_samples:
+        type: int
+        low: 5
+        high: 200
+        log: true
+      model__min_split_gain:
+        type: float
+        low: 0.0
+        high: 5.0
+      model__colsample_bytree:
+        type: float
+        low: 0.5
+        high: 1.0
+      model__reg_lambda:
+        type: float
+        low: 0.01
+        high: 10.0
+        log: true
+      model__reg_alpha:
+        type: float
+        low: 0.001
+        high: 10.0
+        log: true
+============================================================
+
+Cross-validation, development rows (5 time-ordered folds, selection metric: neg_root_mean_squared_error)
+
+ fold     train  validation      gap  neg_root_mean_squared_error  neg_mean_absolute_error     r2
+    1 -1758.211   -2620.010  861.799                    -2620.010                -1656.334 -0.481
+    2 -2043.048   -2926.325  883.277                    -2926.325                -1773.445 -0.353
+    3 -2160.964   -2298.386  137.422                    -2298.386                -1293.455 -0.168
+    4 -2346.080   -3351.609 1005.528                    -3351.609                -1917.840 -0.256
+    5 -2512.308   -2649.669  137.360                    -2649.669                -1580.398 -0.242
+
+                                 mean     std
+neg_root_mean_squared_error -2769.200 394.366
+neg_mean_absolute_error     -1644.295 233.893
+r2                             -0.300   0.121
+
+neg_root_mean_squared_error: train-validation gap mean = +605.077
+
+Out-of-fold predictions, development set (validated rows only):
+RMSE: 2791.6   MAE: 1644.3   R2: -0.285   
