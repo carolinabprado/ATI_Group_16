@@ -318,4 +318,5 @@ explain:
   n_background: 100
   n_repeats: 5
   random_state: 42
-  ids: [10001650, 10004971] # one high (0.90) and one low (0.15) probability
+  classification_ids: [10001650, 10004971]  # one high (0.90) and one low (0.15) probability
+  regression_ids: [10007203, 10002497]      # one high (12,854 EUR) and one low (176 EUR) expected spend

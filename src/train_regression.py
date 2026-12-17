@@ -23,6 +23,7 @@ from src.evaluate import build_scorers, cross_validate_pipeline, cv_report, oof_
 from src.features import add_features
 from src.results import save_run, save_scores
 from src.tuning import nested_cross_validate, tune_pipeline, tuning_report
+from src.explain import explain_global, explain_rows
 
 
 def train_regression(config: dict) -> None:
@@ -99,9 +100,20 @@ def train_regression(config: dict) -> None:
     joblib.dump(pipeline, model_path)                                               #Save the fitted model
     shutil.rmtree(cache, ignore_errors=True)
 
+    if (config.get("explain") or {}).get("enabled", False):
+        print("\nExplaining the final model ...", flush=True)
+        explain_dir = os.path.join(config["paths"]["figures"], f"explain_regression_{run}")
+        explanations = explain_global(pipeline, X_dev, y_dev, cv, config, explain_dir, task=task)
+
+        ids = dev[config["data"]["id_column"]]
+        rows = X_dev[ids.isin(config["explain"].get("regression_ids") or []).to_numpy()]
+        rows.index = ids[rows.index]
+        explanations += explain_rows(pipeline, X_dev, rows, config, explain_dir, task=task)
+        report.append(explanations)
+
     runs = save_scores(r["scoreboard"], row)
     path = save_run(r["reports_dir"], run, r, "\n\n".join(report))
     print("\n\n".join(report))
     print(f"Report saved to {path}\n")
     print(runs.tail(10).to_string(index=False, float_format=lambda v: f"{v:.3f}"))
-
+    
