@@ -1,10 +1,3 @@
-
-
-
-
-
-
-
 """
 `python main.py train --task regression`
 
@@ -57,7 +50,7 @@ def train_regression(config: dict) -> None:
 
 
     if tuning.get("enabled", False):
-        inner_cv = make_cv({"n_splits": tuning["n_splits"], "gap": r['cv'].get("gap", 0)})
+        inner_cv = make_cv({"n_splits": tuning["n_splits"], "gap_days": r['cv'].get("gap_days", 0)})
         search_space = tuning['search_spaces'][r['model']['type']]
 
         if r['model']['log_target']:
