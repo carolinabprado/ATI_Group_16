@@ -17,7 +17,7 @@ from sklearn.base import clone
 from src.classification import make_cv, split_features_target, time_holdout_split
 from src.data import load_clean
 from src.lime_explain import lime_explanations
-from src.regression import regression_rows, repeat_reference
+from src.regression import regression_rows
 from src.regression import split_features_target as split_regression
 from src.train_classification import prepare_rows
 
@@ -25,18 +25,11 @@ COLUMNS = ["split", "ID", "customer_id", "purchase_date", "proba_return", "predi
            "predicted_spend", "actual_return", "actual_spend"]
 
 
-def _history_param(config: dict) -> str:
-    return "regressor__history__reference" if config["regression"]["model"]["log_target"] else "history__reference"
-
-
-def _fit_regressor(template, rows: pd.DataFrame, reference: pd.DataFrame, config: dict):
+def _fit_regressor(template, rows: pd.DataFrame, config: dict):
     """A fresh copy of the tuned regressor, fitted on the returners among `rows`."""
     returners = regression_rows(rows, config)
     X, y = split_regression(returners, config)
-    model = clone(template)
-    if config["regression"].get("customer_history", {}).get("enabled", False):
-        model.set_params(**{_history_param(config): reference})
-    return model.fit(X, y)
+    return clone(template).fit(X, y)
 
 
 def _table(split: str, rows: pd.DataFrame, proba, spend, config: dict) -> pd.DataFrame:
@@ -47,7 +40,7 @@ def _table(split: str, rows: pd.DataFrame, proba, spend, config: dict) -> pd.Dat
                         "customer_id": rows[d["customer_column"]].to_numpy(),
                         "purchase_date": pd.to_datetime(rows[d["date_column"]]).dt.strftime("%Y-%m-%d").to_numpy(),
                         "proba_return": np.asarray(proba), "predicted_return": predicted,
-                        "predicted_spend": np.where(predicted == 1, np.asarray(spend), np.nan)})
+                        "predicted_spend": np.where(predicted == 1, np.maximum(np.asarray(spend), 0), np.nan)})   # a spend cannot be negative
     target, spend_target = d["target_classification"], d["target_regression"]
     if target in rows.columns:                                  # not for test.csv
         out["actual_return"] = rows[target].to_numpy()
@@ -71,14 +64,13 @@ def export_predictions(config: dict):
     models = config["paths"]["models"]
     classifier = joblib.load(os.path.join(models, "classifier.joblib"))
     regressor = joblib.load(os.path.join(models, "regressor.joblib"))
-    reference_dev = repeat_reference(dev, config)
 
     # train: out-of-fold. Every fold: both models fitted on the older rows, predict the next block (for ALL its rows)
     proba = np.full(len(dev), np.nan)
     spend = np.full(len(dev), np.nan)
     for tr, va in make_cv(config["cv"]).split(X_dev):
         proba[va] = clone(classifier).fit(X_dev.iloc[tr], y_dev.iloc[tr]).predict_proba(X_dev.iloc[va])[:, 1]
-        spend[va] = _fit_regressor(regressor, dev.iloc[tr], reference_dev, config).predict(X_dev.iloc[va])
+        spend[va] = _fit_regressor(regressor, dev.iloc[tr], config).predict(X_dev.iloc[va])
     seen = ~np.isnan(proba)
     print(f"train (out-of-fold): {seen.sum()} of {len(dev)} development purchases "
           f"(the first block has no older data and is left out)")
@@ -86,7 +78,7 @@ def export_predictions(config: dict):
 
     # validation: the hold-out, models fitted on the development rows only
     clf_dev = clone(classifier).fit(X_dev, y_dev)
-    reg_dev = _fit_regressor(regressor, dev, reference_dev, config)
+    reg_dev = _fit_regressor(regressor, dev, config)
     blocks.append(_table("validation", hold, clf_dev.predict_proba(X_hold)[:, 1], reg_dev.predict(X_hold), config))
 
     # test: the saved final models

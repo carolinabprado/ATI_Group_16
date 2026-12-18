@@ -26,24 +26,22 @@ def predict_classification(rows: pd.DataFrame, customers: pd.DataFrame, config: 
                          "probability": probability,
                          config["data"]["target_classification"]: decision})
 
-def predict_regression(rows: pd.DataFrame, customers: pd.DataFrame, config: dict) -> pd.DataFrame:
-    """ID and expected spend in the next 90 days (EUR) for EVERY row. `rows` are purchases already cleaned.
-    The model was trained on returners only: use the answer only for rows predicted to return."""
-    path = os.path.join(config["paths"]["models"], "regressor.joblib")
-    if not os.path.exists(path):
-        raise SystemExit(f"Error: {path} not found. Train it first: python main.py train --task regression")
-    prepared = prepare_rows(rows, customers, config)
-    X, _ = split_features_target(prepared, config)
 
-    model = joblib.load(path)
+def predict_spend(rows: pd.DataFrame, customers: pd.DataFrame, config: dict) -> pd.DataFrame:
+    """ID and expected spend in the next 90 days, for EVERY row (the model learned from customers who returned)."""
+    prepared = prepare_rows(rows, customers, config)
+    X, _ = split_features_target(prepared, config)      # the same columns as for the classifier: ids and both targets out
+
+    model = joblib.load(os.path.join(config["paths"]["models"], "regressor.joblib"))
+    spend = np.maximum(model.predict(X), 0)             # a spend cannot be negative
+
     id_column = config["data"]["id_column"]
     return pd.DataFrame({id_column: prepared[id_column].to_numpy(),
-                         config["data"]["target_regression"]: model.predict(X)})   # the model undoes log1p itself
+                         config["data"]["target_regression"]: spend})
 
 
 def predict_batch(config: dict) -> None:
-    """`python main.py predict`: writes the Kaggle submission, one row for every ID of test.csv,
-    and the regression predictions (expected spend) of the rows predicted to return."""
+    """`python main.py predict`: writes the Kaggle submission, one row for every ID of test.csv."""
     _, test, customers, _ = load_clean(config)
     result = predict_classification(test, customers, config)
 
@@ -60,18 +58,14 @@ def predict_batch(config: dict) -> None:
     submission.to_csv(path, index=False)
     print(f"{len(submission)} predictions -> {path}")
 
-    target = config["data"]["target_classification"]
-    returners = result[result[target] == 1]
-    if not os.path.exists(os.path.join(config["paths"]["models"], "regressor.joblib")):
-        print("Regression predictions skipped: models/regressor.joblib not found. "
-              "Train it first: python main.py train --task regression")
-        return
-    spend = predict_regression(test[test[id_column].isin(returners[id_column])], customers, config)
-    regression = returners[[id_column, target]].merge(spend, on=id_column)
+    target_regression = config["data"]["target_regression"]
+    spend = predict_spend(test, customers, config)
+    returners = result[result[config["data"]["target_classification"]] == 1].merge(spend, on=id_column)
+    returners = returners[[id_column, config["data"]["target_classification"], target_regression]]
     path = config["paths"]["regression_predictions"]
-    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
-    regression.to_csv(path, index=False)
-    print(f"{len(regression)} regression predictions (rows predicted to return) -> {path}")
+    returners.to_csv(path, index=False)
+    print(f"{len(returners)} rows predicted to return, with their expected spend -> {path}")
+
 
 def read_purchase(path: str, config: dict) -> pd.DataFrame:
     """One purchase from a JSON file -> a one-row table with every column of a purchase (missing = empty)."""
@@ -109,6 +103,7 @@ def read_purchase(path: str, config: dict) -> pd.DataFrame:
             df[c] = df[c].astype(object).where(df[c].notna(), np.nan)
     return df
 
+
 def predict_client(path: str, config: dict) -> None:
     """`python main.py client --input purchase.json`: the answer for one new purchase."""
     data = config["data"]
@@ -144,8 +139,10 @@ def predict_client(path: str, config: dict) -> None:
     print(explain_purchase(model, X_dev, row, config))
 
     if returns:
-        spend = predict_regression(clean, customers, config)[config["data"]["target_regression"]].iloc[0]
+        spend = predict_spend(clean, customers, config)[config["data"]["target_regression"]].iloc[0]
         print(f"Expected spend in the next 90 days: {spend:,.0f} EUR")
+    else:
+        print("Expected spend in the next 90 days: not applicable (the customer is not expected to return)")
     if invalid:
         print(f"Warning: invalid value(s) ignored: {', '.join(invalid)}")
     if empty:

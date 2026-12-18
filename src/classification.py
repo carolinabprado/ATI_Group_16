@@ -44,8 +44,7 @@ def time_holdout_split(df: pd.DataFrame, date_column: str, holdout_fraction: flo
 
 class DayGapSplit:
     """Time-ordered CV with a gap in DAYS: a training row is kept only if
-    train_date + gap_days < first validation date (target looks 90 days ahead).
-    `test_size` (optional): rows per validation block, as in TimeSeriesSplit (None = automatic)."""
+    train_date + gap_days < first validation date (target looks 90 days ahead)."""
     def __init__(self, n_splits=5, gap_days=90, date_column="purchase_date", test_size=None):
         self.n_splits, self.gap_days, self.date_column, self.test_size = n_splits, gap_days, date_column, test_size
 

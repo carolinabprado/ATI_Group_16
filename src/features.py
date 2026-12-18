@@ -92,26 +92,3 @@ class CustomerHistory(BaseEstimator, TransformerMixin):
         out["hist_repeat_rate"] = rate
         out["hist_last_outcome"] = last
         return out
-
-
-class RepeatHistory(CustomerHistory):
-    """CustomerHistory for the SPEND model. That model is trained on returners only, so the repeat
-    flag is 1 on every training row and a history fitted on them would be constant (rate 1.0).
-    Instead it is built from `reference`: (customer, date, flag) of ALL purchases of the fitting
-    data, returners and non-returners. `fit` ignores y.
-
-    No leakage: the lookup rule is the parent's (an earlier purchase counts only if
-    earlier_date + 90 days <= row_date), so a row never sees its own flag. In addition `fit` keeps
-    only the reference rows up to the last date of the rows it is fitted on, so in a CV fold the
-    validation period is not in the history."""
-
-    def __init__(self, customer_col="customer_id", date_col="purchase_date", horizon_days=90, smoothing=5,
-                 reference=None):
-        super().__init__(customer_col, date_col, horizon_days, smoothing)
-        self.reference = reference             # DataFrame with columns customer_col, date_col, "repeat"
-
-    def fit(self, X, y=None):
-        ref = self.reference
-        last = pd.to_datetime(X[self.date_col]).max()
-        ref = ref[pd.to_datetime(ref[self.date_col]) <= last]
-        return super().fit(ref, ref["repeat"])

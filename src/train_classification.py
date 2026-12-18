@@ -88,7 +88,7 @@ def train_classification(config: dict) -> None:
         explanations = explain_global(pipeline, X_dev, y_dev, cv, config, explain_dir)
 
         ids = dev[config["data"]["id_column"]]            # to find the example purchases by id
-        rows = X_dev[ids.isin(config["explain"].get("ids") or []).to_numpy()]
+        rows = X_dev[ids.isin(config["explain"].get("classification_ids") or []).to_numpy()]
         rows.index = ids[rows.index]
         explanations += explain_rows(pipeline, X_dev, rows, config, explain_dir)
         report.append(explanations)
