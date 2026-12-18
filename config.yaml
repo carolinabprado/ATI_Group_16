@@ -74,8 +74,8 @@ cv:
 
 classification:
   metrics: ["roc_auc", "accuracy", "balanced_accuracy", "f1", "precision", "recall"]
-  selection_metric: "roc_auc"          # TODO: check the Kaggle metric
-  threshold: 0.4                       # probability >= threshold -> "will return"
+  selection_metric: "roc_auc"          # no threshold: it selects and tunes the model; the Kaggle metric is F1 (see threshold)
+  threshold: 0.4                       # probability >= threshold -> "will return"; the F1 of the out-of-fold predictions peaks at 0.40-0.45
   evaluate_holdout: false              # set to true ONCE, for the final model
   scoreboard: "reports/classification_runs.csv"
   reports_dir: "reports/classification"

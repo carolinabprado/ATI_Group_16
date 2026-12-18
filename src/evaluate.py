@@ -5,7 +5,8 @@ with out-of-fold probabilities. Adapted from ETAI-Pipeline src/evaluate.py (week
 import numpy as np
 import pandas as pd
 from scipy import stats
-from sklearn.metrics import classification_report, confusion_matrix, fbeta_score, get_scorer, make_scorer
+from sklearn.metrics import (accuracy_score, balanced_accuracy_score, classification_report, confusion_matrix, f1_score,
+                             fbeta_score, get_scorer, make_scorer, precision_score, recall_score)
 from sklearn.model_selection import cross_validate
 from sklearn.metrics import root_mean_squared_error, mean_absolute_error, r2_score
 
@@ -29,15 +30,28 @@ def flip_neg_scores(fold_scores, selection_metric):
 
     return out.rename(columns = SHORT_NAMES )
 
-def build_scorers(metrics: list) -> dict:
+# the metrics that need a decision (0/1), not a probability
+_AT_THRESHOLD = {"accuracy": accuracy_score, "balanced_accuracy": balanced_accuracy_score, "f1": f1_score,
+                 "precision": precision_score, "recall": recall_score}
+
+
+def _decide(metric, threshold: float):
+    """The metric of the decision `probability >= threshold`."""
+    return lambda y_true, proba: metric(y_true, (proba >= threshold).astype(int))
+
+
+def build_scorers(metrics: list, threshold: float = None) -> dict:
     """
     {name: scorer} for scikit-learn metric names (`accuracy`, `roc_auc`, ...), plus `fbeta_<beta>`
-    (e.g. `fbeta_2`: recall weighted twice as much as precision).
+    (e.g. `fbeta_2`: recall weighted twice as much as precision). With a `threshold`, the metrics
+    that need a decision (accuracy, f1, ...) score "probability >= threshold" instead of the default 0.5.
     """
     scorers = {}
     for name in metrics:
         if name.startswith("fbeta_"):
             scorers[name] = make_scorer(fbeta_score, beta=float(name.split("_", 1)[1]), zero_division=0)
+        elif threshold is not None and name in _AT_THRESHOLD:
+            scorers[name] = make_scorer(_decide(_AT_THRESHOLD[name], threshold), response_method="predict_proba")
         else:
             scorers[name] = get_scorer(name)
     return scorers

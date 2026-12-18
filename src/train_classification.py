@@ -32,7 +32,7 @@ def train_classification(config: dict) -> None:
     dev, holdout = time_holdout_split(train, config["data"]["date_column"], config["cv"]["holdout_fraction"])
     X_dev, y_dev = split_features_target(dev, config)
 
-    scorers = build_scorers(c["metrics"])
+    scorers = build_scorers(c["metrics"], c["threshold"])
     metric = c["selection_metric"]
     cv = make_cv(config["cv"])
     cache = tempfile.mkdtemp(prefix="clf_cache_")          # fitted prep/selection reused between trials
