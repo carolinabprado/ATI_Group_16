@@ -55,7 +55,8 @@ python main.py dashboard                      # outputs/dashboard/dashboard.html
 
 `python main.py dashboard` writes `outputs/dashboard/dashboard.html`: one static file with the saved predictions inside, no server and no network. Open it by double-click; nothing is computed when you click.
 It shows `test.csv`, the only data whose outcomes we have never seen, predicted by the saved final models: pick a customer to see the predicted return (classification) and, only for predicted returners, the expected spend (regression).
-LIME explanations are exported for the highest, median and mean test prediction of each model; other purchases show none. Everything lives in `src/dashboard.py`.
+LIME explanations are exported for the highest, median and mean test prediction of each model; other purchases show none.
+The global SHAP images (beeswarm, and permutation importance next to mean |SHAP|) are the ones saved by the last training run of each model in `outputs/figures/`, embedded in the file. Everything lives in `src/dashboard.py`.
 
 ## Data exploration and cleaning
 
