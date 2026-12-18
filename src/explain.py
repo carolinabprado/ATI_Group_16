@@ -132,13 +132,19 @@ def group_by_variable(explanation, pipeline, X: pd.DataFrame, categorical: list)
                             feature_names=list(totals.columns))
 
 
+def score_change(metric: str) -> str:
+    """How a shuffled column hurts the score, in words. sklearn's error scores are negated (neg_...),
+    so for them the score gets WORSE when the error goes UP."""
+    return "increase in the RMSE (EUR)" if metric == "neg_root_mean_squared_error" else f"drop in {metric}"
+
+
 def plot_rankings(table: pd.DataFrame, metric: str, path: str, unit: str = "the probability") -> None:
     """Saves the two global rankings side by side: permutation importance and mean |SHAP|."""
     table = table.iloc[::-1]
     fig, (left, right) = plt.subplots(1, 2, sharey=True, figsize=(11, 0.4 * len(table) + 1.6))
     left.barh(table.index, table["importance"].fillna(0), xerr=table["std"].fillna(0), color="#2a78d6")
     left.axvline(0, color="grey", linewidth=0.8)
-    left.set_xlabel(f"drop in {metric} when the column is shuffled")
+    left.set_xlabel(f"{score_change(metric)} when the column is shuffled")
     left.set_title("Permutation importance: helps the model be right")
     right.barh(table.index, table["mean_abs_shap"].fillna(0), color="#eb6834")
     right.set_xlabel(f"mean |SHAP| (change in {unit})")
@@ -202,7 +208,7 @@ def explain_global(pipeline, X, y, cv, config: dict, out_dir: str, top: int = 15
 
     best = importances.head(top)[::-1]
     ax = best["importance"].plot.barh(xerr=best["std"], color="#2a78d6", figsize=(9, 6))
-    ax.set_xlabel(f"drop in {metric} when the column is shuffled")
+    ax.set_xlabel(f"{score_change(metric)} when the column is shuffled")
     ax.set_title("Permutation importance (validation rows of each fold)")
     plt.tight_layout()
     plt.savefig(os.path.join(out_dir, "permutation_importance.png"), dpi=150)
@@ -219,7 +225,7 @@ def explain_global(pipeline, X, y, cv, config: dict, out_dir: str, top: int = 15
     table = table.sort_values("importance", ascending=False)
     plot_rankings(table.head(top), metric, os.path.join(out_dir, "rankings.png"), unit)
     return ("\nGlobal explanations of the final model\n"
-            f"Permutation importance: drop in {metric} on the validation rows of each fold.\n"
+            f"Permutation importance: {score_change(metric)} on the validation rows of each fold.\n"
             f"mean |SHAP|: average change in {unit}, on {len(sample)} development rows.\n"
             + table.to_string(float_format=lambda v: f"{v:.4f}", na_rep="")
             + f"\nPlots: {out_dir}\n")

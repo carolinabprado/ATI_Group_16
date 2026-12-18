@@ -116,18 +116,18 @@ footer{margin-top:32px;color:var(--mute);font-size:12px}
   <div id="explBody"></div>
 </section>
 
-<section id="globSec">
-  <h2>Global explanation (SHAP and permutation importance)</h2>
-  <p class="help">The images saved by the last training run of each model (outputs/figures). The beeswarm has one point per purchase: its position is the effect on the prediction, its colour the value of the variable (red high, blue low).</p>
-  <div class="grid2" id="globBody"></div>
-</section>
-
 <section>
   <h2>Top customers by expected spend</h2>
   <p class="help">Latest purchase per customer in the selected split, predicted returners only. Expected spend is for the next <span class="hz"></span> days after that customer's latest purchase, so windows differ between customers.</p>
   <div class="controls"><div><label for="topn">Rows</label>
     <select id="topn"><option>10</option><option>25</option><option>50</option></select></div></div>
   <div id="top" style="margin-top:8px"></div>
+</section>
+
+<section id="globSec">
+  <h2>Global explanation (SHAP and permutation importance)</h2>
+  <p class="help">The images saved by the last training run of each model (outputs/figures). The beeswarm has one point per purchase: its position is the effect on the prediction, its colour the value of the variable (red high, blue low).</p>
+  <div class="grid2" id="globBody"></div>
 </section>
 
 <section>
