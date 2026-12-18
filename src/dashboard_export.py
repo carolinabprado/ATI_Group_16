@@ -16,7 +16,7 @@ from sklearn.base import clone
 
 from src.classification import make_cv, split_features_target, time_holdout_split
 from src.data import load_clean
-from src.lime_explain import lime_explanations
+from src.explain import lime_explanations
 from src.regression import regression_rows
 from src.regression import split_features_target as split_regression
 from src.train_classification import prepare_rows
@@ -107,7 +107,7 @@ def export_explanations(table: pd.DataFrame, extra, config: dict) -> None:
     lime_config = config["dashboard"]
     test_table = table[table["split"] == "test"].reset_index(drop=True)
     X_test = X_test.reset_index(drop=True)
-    seed, rules = config["seed"], lime_config.get("lime_rules", 5)
+    seed, rules = config["seed"], config["explain"].get("lime_num_features", 5)
 
     picked = {"classification": _pick(test_table["proba_return"]),
               "regression": _pick(test_table["predicted_spend"].dropna())}     # only predicted returners
