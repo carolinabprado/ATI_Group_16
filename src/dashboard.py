@@ -1,38 +1,38 @@
-"""Build a single self-contained dashboard.html from prediction CSVs.
+"""`python main.py dashboard`: ONE static HTML file with our predictions, opened by double-click.
+Nothing runs live and nothing talks to a server: the data from the saved models is written into the file.
 
-Usage
-    python main.py dashboard          (predictions + LIME + this file, all from config.yaml)
-    python -m src.dashboard --predictions predictions.csv [--explanations explanations.csv]
-        [--threshold 0.4] [--horizon-days 90] [--out outputs/dashboard/dashboard.html]
+Step 1  export_predictions   the predictions of BOTH models for purchases the models have not learned from
+        split "validation"   the hold-out (most recent rows), predicted by models fitted on the development rows only
+        split "test"         test.csv, predicted by the saved final models (models/classifier.joblib, models/regressor.joblib)
+        The expected spend is given only for purchases predicted to return (probability >= classification.threshold).
+Step 2  export_explanations  LIME for the highest, median and mean test prediction of each model
+Step 3  build_dashboard      the two CSVs (outputs/dashboard/) -> outputs/dashboard/dashboard.html
 
-Requires only pandas. The output has no external dependencies (no CDN, no network).
-
-Column names (the only hard-coded names; everything else comes from the arguments)
-    predictions CSV   split, ID, customer_id, purchase_date, proba_return, predicted_return,
-                      predicted_spend, actual_return, actual_spend
-        split              train | validation | test
-        predicted_return   0/1 (decision at the threshold)
-        predicted_spend    EUR, empty when predicted_return == 0
-        actual_return      0/1, empty for test
-        actual_spend       EUR, empty when the customer did not return or for test
-    explanations CSV  split, ID, model, rank, rule, weight, fidelity_r2   (optional)
-        model              classification | regression
-
-The synthetic-data banner appears only when the predictions file name contains "synthetic".
+predictions CSV   split, ID, customer_id, purchase_date, proba_return, predicted_return, predicted_spend,
+                  actual_return, actual_spend   (actuals are empty for test; spend is empty when not predicted to return)
+explanations CSV  split, ID, model, rank, rule, weight, fidelity_r2   (model: classification | regression)
 """
-import argparse
 import json
 import os
 import sys
 
+import joblib
+import numpy as np
 import pandas as pd
+from sklearn.base import clone
+
+from src.classification import split_features_target, time_holdout_split
+from src.data import load_clean
+from src.explain import lime_explanations
+from src.regression import regression_rows
+from src.regression import split_features_target as split_regression
+from src.train_classification import prepare_rows
 
 PRED_COLS = ["split", "ID", "customer_id", "purchase_date", "proba_return", "predicted_return",
              "predicted_spend", "actual_return", "actual_spend"]
 EXPL_COLS = ["split", "ID", "model", "rank", "rule", "weight", "fidelity_r2"]
-SPLITS = ["train", "validation", "test"]
+SPLITS = ["test", "validation"]          # test first: it is the one with LIME explanations
 MODELS = ["classification", "regression"]
-
 
 TEMPLATE = r'''<!DOCTYPE html>
 <html lang="en">
@@ -144,7 +144,7 @@ footer{margin-top:32px;color:var(--mute);font-size:12px}
 "use strict";
 const D = JSON.parse(document.getElementById("data").textContent);
 const T = D.meta.threshold, H = D.meta.horizon_days;
-const NAMES = {train:"Train", validation:"Validation", test:"Test"};
+const NAMES = {validation:"Validation", test:"Test"};
 const $ = id => document.getElementById(id);
 const st = {split:null, cust:null, pid:null};
 const cache = {};
@@ -262,7 +262,7 @@ function renderSel() {
   const win = date + " to " + addDays(date, H);
   res.appendChild(el("p", {class:"help", style:"margin-top:8px"},
     "Purchase " + id + ", customer " + st.cust + ". Window: " + win + "." +
-    (hasActual ? " Predictions for train and validation are out-of-fold, so the model did not see this purchase when predicting it."
+    (hasActual ? " The validation models were fitted on older purchases only, so the model did not see this purchase when predicting it."
                : " Test purchases have no actual outcome.")));
 
   // purchase history for this customer
@@ -443,6 +443,8 @@ init();
 '''
 
 
+
+
 def warn(msg):
     print("warning: " + msg, file=sys.stderr)
 
@@ -580,16 +582,107 @@ def build_dashboard(predictions, explanations, out, threshold=0.4, horizon_days=
           f"{pred['customer_id'].nunique()} customers)")
 
 
-def main():
-    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("--predictions", required=True, help="predictions CSV")
-    ap.add_argument("--explanations", help="optional explanations CSV")
-    ap.add_argument("--threshold", type=float, default=0.4, help="decision threshold (default 0.4)")
-    ap.add_argument("--horizon-days", type=int, default=90, help="horizon in days (default 90)")
-    ap.add_argument("--out", default=os.path.join("outputs", "dashboard", "dashboard.html"))
-    a = ap.parse_args()
-    build_dashboard(a.predictions, a.explanations, a.out, a.threshold, a.horizon_days)
+# ---------------------------------------------------------------- step 1 and 2: predictions and LIME
+COLUMNS = ["split", "ID", "customer_id", "purchase_date", "proba_return", "predicted_return",
+           "predicted_spend", "actual_return", "actual_spend"]
 
 
-if __name__ == "__main__":
-    main()
+def _fit_regressor(template, rows: pd.DataFrame, config: dict):
+    """A fresh copy of the tuned regressor, fitted on the returners among `rows`."""
+    returners = regression_rows(rows, config)
+    X, y = split_regression(returners, config)
+    return clone(template).fit(X, y)
+
+
+def _table(split: str, rows: pd.DataFrame, proba, spend, config: dict) -> pd.DataFrame:
+    """One output block. `spend` is the regression prediction for EVERY row; it is kept only for returners."""
+    d = config["data"]
+    predicted = (np.asarray(proba) >= config["classification"]["threshold"]).astype(int)
+    out = pd.DataFrame({"split": split, "ID": rows[d["id_column"]].to_numpy(),
+                        "customer_id": rows[d["customer_column"]].to_numpy(),
+                        "purchase_date": pd.to_datetime(rows[d["date_column"]]).dt.strftime("%Y-%m-%d").to_numpy(),
+                        "proba_return": np.asarray(proba), "predicted_return": predicted,
+                        "predicted_spend": np.where(predicted == 1, np.maximum(np.asarray(spend), 0), np.nan)})   # a spend cannot be negative
+    target, spend_target = d["target_classification"], d["target_regression"]
+    if target in rows.columns:                                  # not for test.csv
+        out["actual_return"] = rows[target].to_numpy()
+        out["actual_spend"] = np.where(rows[target].to_numpy() == 1, rows[spend_target].to_numpy(), np.nan)
+    else:
+        out["actual_return"] = np.nan
+        out["actual_spend"] = np.nan
+    return out[COLUMNS]
+
+
+def export_predictions(config: dict):
+    """Writes the predictions CSV. Returns (table, what the LIME step needs)."""
+    d = config["data"]
+    train, test, customers, _ = load_clean(config)
+    train, test = prepare_rows(train, customers, config), prepare_rows(test, customers, config)
+    dev, hold = time_holdout_split(train, d["date_column"], config["cv"]["holdout_fraction"])
+    X_dev, y_dev = split_features_target(dev, config)
+    X_hold, _ = split_features_target(hold, config)
+    X_test, _ = split_features_target(test, config)
+
+    models = config["paths"]["models"]
+    classifier = joblib.load(os.path.join(models, "classifier.joblib"))
+    regressor = joblib.load(os.path.join(models, "regressor.joblib"))
+
+    # validation: the hold-out, models fitted on the development rows only
+    clf_dev = clone(classifier).fit(X_dev, y_dev)
+    reg_dev = _fit_regressor(regressor, dev, config)
+    blocks = [_table("validation", hold, clf_dev.predict_proba(X_hold)[:, 1], reg_dev.predict(X_hold), config)]
+
+    # test: the saved final models
+    blocks.append(_table("test", test, classifier.predict_proba(X_test)[:, 1], regressor.predict(X_test), config))
+
+    table = pd.concat(blocks, ignore_index=True)
+    path = config["dashboard"]["predictions"]
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    table.to_csv(path, index=False)
+    print(f"{len(table)} purchases -> {path}\n" + table.groupby("split").agg(
+        purchases=("ID", "size"), predicted_to_return=("predicted_return", "sum")).to_string())
+    X_train, _ = split_features_target(train, config)      # the background of LIME: all training purchases
+    return table, (X_train, X_test, classifier, regressor)
+
+
+def _pick(values: pd.Series) -> dict:
+    """The highest value, the one closest to the median and the one closest to the mean (index labels)."""
+    return {"highest": values.idxmax(),
+            "median": (values - values.median()).abs().idxmin(),
+            "mean": (values - values.mean()).abs().idxmin()}
+
+
+def export_explanations(table: pd.DataFrame, extra, config: dict) -> None:
+    """LIME for the highest, median and mean test prediction of each model (test rows: the models never saw them)."""
+    X_background, X_test, classifier, regressor = extra
+    lime_config = config["dashboard"]
+    test_table = table[table["split"] == "test"].reset_index(drop=True)
+    X_test = X_test.reset_index(drop=True)
+    seed, rules = config["seed"], config["explain"].get("lime_num_features", 5)
+
+    picked = {"classification": _pick(test_table["proba_return"]),
+              "regression": _pick(test_table["predicted_spend"].dropna())}     # only predicted returners
+    pipelines = {"classification": (classifier, config["classification"]["preprocessing"]),
+                 "regression": (regressor, config["regression"]["preprocessing"])}
+    rows = []
+    for mode, which in picked.items():
+        pipeline, preprocessing = pipelines[mode]
+        explanations = lime_explanations(pipeline, X_background, X_test.loc[list(which.values())], preprocessing,
+                                         mode, rules, seed)
+        for (name, i), e in zip(which.items(), explanations):
+            for rank, (rule, weight) in enumerate(e.as_list(), start=1):
+                rows.append({"split": "test", "ID": test_table.loc[i, "ID"], "model": mode, "which": name,
+                             "rank": rank, "rule": rule, "weight": weight, "fidelity_r2": e.score})
+    out = pd.DataFrame(rows)
+    path = lime_config["explanations"]
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    out.to_csv(path, index=False)
+    print(f"LIME: {out[['model', 'ID']].drop_duplicates().shape[0]} explanations -> {path}")
+
+
+def run_dashboard(config: dict) -> None:
+    """The whole `python main.py dashboard` command (needs both trained models)."""
+    table, extra = export_predictions(config)
+    export_explanations(table, extra, config)
+    d = config["dashboard"]
+    build_dashboard(d["predictions"], d["explanations"], d["html"], config["classification"]["threshold"])

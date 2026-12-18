@@ -56,12 +56,8 @@ def main():
         return
 
     if args.command == "dashboard":
-        from src.dashboard import build_dashboard
-        from src.dashboard_export import export_explanations, export_predictions
-        table, extra = export_predictions(config)
-        export_explanations(table, extra, config)
-        d = config["dashboard"]
-        build_dashboard(d["predictions"], d["explanations"], d["html"], config["classification"]["threshold"])
+        from src.dashboard import run_dashboard
+        run_dashboard(config)
         return
 
     # TODO: call the functions in src/ for the other commands
