@@ -54,11 +54,8 @@ python main.py dashboard                      # outputs/dashboard/dashboard.html
 ## Dashboard
 
 `python main.py dashboard` writes `outputs/dashboard/dashboard.html`: one static file with the saved predictions inside, no server and no network. Open it by double-click; nothing is computed when you click.
-Pick a split and a customer to see the predicted return (classification) and, only for predicted returners, the expected spend (regression). Only purchases the models have not learned from are shown:
-
-- **validation**: the hold-out (most recent 20% of train), predicted by models fitted on the development rows only; the actual outcome is shown next to the prediction.
-- **test**: `test.csv`, predicted by the saved final models; no actual outcome is known.
-- LIME explanations are exported for the highest, median and mean test prediction of each model; other purchases show none. Everything lives in `src/dashboard.py`.
+It shows `test.csv`, the only data whose outcomes we have never seen, predicted by the saved final models: pick a customer to see the predicted return (classification) and, only for predicted returners, the expected spend (regression).
+LIME explanations are exported for the highest, median and mean test prediction of each model; other purchases show none. Everything lives in `src/dashboard.py`.
 
 ## Data exploration and cleaning
 

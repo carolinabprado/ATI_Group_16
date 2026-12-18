@@ -1,15 +1,14 @@
 """`python main.py dashboard`: ONE static HTML file with our predictions, opened by double-click.
 Nothing runs live and nothing talks to a server: the data from the saved models is written into the file.
 
-Step 1  export_predictions   the predictions of BOTH models for purchases the models have not learned from
-        split "validation"   the hold-out (most recent rows), predicted by models fitted on the development rows only
-        split "test"         test.csv, predicted by the saved final models (models/classifier.joblib, models/regressor.joblib)
+Step 1  export_predictions   the predictions of BOTH models for test.csv (outcomes never seen), made by the
+                             saved final models (models/classifier.joblib, models/regressor.joblib)
         The expected spend is given only for purchases predicted to return (probability >= classification.threshold).
 Step 2  export_explanations  LIME for the highest, median and mean test prediction of each model
 Step 3  build_dashboard      the two CSVs (outputs/dashboard/) -> outputs/dashboard/dashboard.html
 
-predictions CSV   split, ID, customer_id, purchase_date, proba_return, predicted_return, predicted_spend,
-                  actual_return, actual_spend   (actuals are empty for test; spend is empty when not predicted to return)
+predictions CSV   split, ID, customer_id, purchase_date, proba_return, predicted_return, predicted_spend
+                  (spend is empty when the purchase is not predicted to return)
 explanations CSV  split, ID, model, rank, rule, weight, fidelity_r2   (model: classification | regression)
 """
 import json
@@ -19,19 +18,16 @@ import sys
 import joblib
 import numpy as np
 import pandas as pd
-from sklearn.base import clone
 
-from src.classification import split_features_target, time_holdout_split
+from src.classification import split_features_target
 from src.data import load_clean
 from src.explain import lime_explanations
-from src.regression import regression_rows
-from src.regression import split_features_target as split_regression
 from src.train_classification import prepare_rows
 
 PRED_COLS = ["split", "ID", "customer_id", "purchase_date", "proba_return", "predicted_return",
-             "predicted_spend", "actual_return", "actual_spend"]
+             "predicted_spend"]
 EXPL_COLS = ["split", "ID", "model", "rank", "rule", "weight", "fidelity_r2"]
-SPLITS = ["test", "validation"]          # test first: it is the one with LIME explanations
+SPLITS = ["test"]       # only test.csv: the one set whose outcomes we have never seen
 MODELS = ["classification", "regression"]
 
 TEMPLATE = r'''<!DOCTYPE html>
@@ -49,7 +45,6 @@ h1{font-size:20px;margin:0 0 4px;font-weight:600}
 h2{font-size:15px;margin:0 0 4px;font-weight:600}
 .help{color:var(--mute);font-size:12.5px;margin:0 0 8px}
 section{margin-top:28px;padding-top:16px;border-top:1px solid var(--line)}
-#banner{background:var(--soft);border:1px solid var(--accent);color:var(--accent);padding:8px 12px;margin:12px 0;font-weight:600}
 .controls{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-end;margin-top:12px}
 label{display:block;font-size:12.5px;color:var(--mute);margin-bottom:3px}
 select,input{font:inherit;padding:6px 8px;border:1px solid var(--line);border-radius:3px;background:#fff;color:var(--ink);min-width:170px}
@@ -71,11 +66,11 @@ tr.click:hover td{background:var(--soft)}
 .tablewrap{overflow-x:auto;max-height:340px;overflow-y:auto;border:1px solid var(--line)}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:24px}
 @media(max-width:800px){.grid2{grid-template-columns:1fr}}
-.kv{display:grid;grid-template-columns:max-content 1fr 1fr;border:1px solid var(--line);max-width:640px}
+.kv{display:grid;grid-template-columns:max-content 1fr;border:1px solid var(--line);max-width:640px}
 .kv div{padding:6px 10px;border-bottom:1px solid var(--line)}
 .kv .h{background:var(--soft);font-weight:600;color:var(--mute);font-size:12px}
 .kv .l{color:var(--mute)}
-.kv div:nth-last-child(-n+3){border-bottom:0}
+.kv div:nth-last-child(-n+2){border-bottom:0}
 .big{font-size:18px;font-weight:600}
 .accent{color:var(--accent)}
 .mute{color:var(--mute)}
@@ -96,7 +91,6 @@ footer{margin-top:32px;color:var(--mute);font-size:12px}
 <main>
 <h1>Repeat purchase dashboard</h1>
 <p class="help">Everything &amp; Then Some. One row is one purchase. The horizon is the <span class="hz"></span> days after that purchase, not a calendar quarter.</p>
-<div id="banner" hidden>Synthetic test data. These numbers are placeholders and are not model results.</div>
 
 <section id="selSec" style="margin-top:12px;border-top:0;padding-top:0">
   <h2>Prediction for one purchase</h2>
@@ -144,7 +138,7 @@ footer{margin-top:32px;color:var(--mute);font-size:12px}
 "use strict";
 const D = JSON.parse(document.getElementById("data").textContent);
 const T = D.meta.threshold, H = D.meta.horizon_days;
-const NAMES = {validation:"Validation", test:"Test"};
+const NAMES = {test:"Test"};
 const $ = id => document.getElementById(id);
 const st = {split:null, cust:null, pid:null};
 const cache = {};
@@ -244,38 +238,31 @@ function renderSel() {
   a.slice().reverse().forEach((r, i) => sel.appendChild(el("option", {value:r[0]}, r[2] + "  (ID " + r[0] + ")" + (i === 0 ? "  latest" : ""))));
   sel.value = row[0];
 
-  const hasActual = st.split !== "test";
-  const [id, , date, p, pred, spend, aret, aspend] = row;
+  const [id, , date, p, pred, spend] = row;
   const kv = el("div", {class:"kv"});
   const cell = (cls, txt, cls2) => { const d = el("div", {class:cls + (cls2 ? " " + cls2 : "")}, txt); kv.appendChild(d); return d; };
-  cell("h", ""); cell("h", "Predicted"); cell("h", hasActual ? "Actual" : "");
+  cell("h", ""); cell("h", "Predicted");
   cell("l", "Returns within " + H + " days");
   cell("big" + (pred ? " accent" : ""), pred ? "Yes" : "No");
-  cell("", hasActual ? (aret == null ? "not available" : aret ? "Yes" : "No") : "not known for test");
   cell("l", "Return probability");
   cell("", fmtP(p) + "  (threshold " + (T * 100).toFixed(0) + " %)");
-  cell("", "");
   cell("l", "Spend in the " + H + " days");
   cell("", pred ? fmtEur(spend) : "not shown (predicted not to return)");
-  cell("", !hasActual ? "" : aret === 1 ? fmtEur(aspend) : aret === 0 ? "none (did not return)" : "not available");
   res.appendChild(kv);
   const win = date + " to " + addDays(date, H);
   res.appendChild(el("p", {class:"help", style:"margin-top:8px"},
-    "Purchase " + id + ", customer " + st.cust + ". Window: " + win + "." +
-    (hasActual ? " The validation models were fitted on older purchases only, so the model did not see this purchase when predicting it."
-               : " Test purchases have no actual outcome.")));
+    "Purchase " + id + ", customer " + st.cust + ". Window: " + win + ". The outcome of test purchases is not known."));
 
   // purchase history for this customer
   hist.appendChild(el("h2", null, "Purchases of customer " + st.cust + " in " + NAMES[st.split].toLowerCase()));
   const wrap = el("div", {class:"tablewrap"}), tb = el("table"), th = el("tr");
-  const heads = ["Date", "ID", "Probability", "Return", "Expected spend (EUR)"].concat(hasActual ? ["Actual return", "Actual spend (EUR)"] : []);
+  const heads = ["Date", "ID", "Probability", "Return", "Expected spend (EUR)"];
   heads.forEach((h, i) => th.appendChild(el("th", i >= 2 && i !== 3 && i !== 5 ? {class:"n"} : null, h)));
   const thead = el("thead"); thead.appendChild(th); tb.appendChild(thead);
   const body = el("tbody");
   a.slice().reverse().slice(0, 200).forEach(r => {
     const tr = el("tr", {class:"click" + (r[0] === row[0] ? " sel" : "")});
     const vals = [r[2], r[0], fmtP(r[3]), r[4] ? "Yes" : "No", r[4] && r[5] != null ? r[5].toFixed(2) : "-"];
-    if (hasActual) vals.push(r[6] == null ? "-" : r[6] ? "Yes" : "No", r[7] == null ? "-" : r[7].toFixed(2));
     vals.forEach((v, i) => body.appendChild(tr).appendChild(el("td", i === 2 || i === 4 || i === 6 ? {class:"n"} : null, v)));
     tr.addEventListener("click", () => { st.pid = r[0]; renderSel(); renderCharts(); });
     body.appendChild(tr);
@@ -414,7 +401,6 @@ function renderCharts() {
 /* ---------- init ---------- */
 function init() {
   document.querySelectorAll(".hz").forEach(e => e.textContent = H);
-  if (D.meta.synthetic) $("banner").hidden = false;
   const names = Object.keys(D.splits);
   if (!names.length) { document.querySelector("main").appendChild(el("p", {class:"empty"}, "The predictions file has no rows.")); return; }
   names.forEach(s => $("split").appendChild(el("option", {value:s}, NAMES[s])));
@@ -497,10 +483,6 @@ def load_predictions(path, threshold):
     if not df["pred"].isin([0, 1]).all():
         fail("predicted_return must be 0 or 1")
     df["spend"] = num(df["predicted_spend"], "predicted_spend")
-    df["aret"] = num(df["actual_return"], "actual_return")
-    df["aspend"] = num(df["actual_spend"], "actual_spend")
-    if not df["aret"].dropna().isin([0, 1]).all():
-        fail("actual_return must be 0 or 1 or empty")
 
     mismatch = int(((df["p"] >= threshold).astype(int) != df["pred"]).sum())
     if mismatch:
@@ -512,14 +494,6 @@ def load_predictions(path, threshold):
         df.loc[stray, "spend"] = pd.NA
     if ((df["pred"] == 1) & df["spend"].isna()).any():
         warn("some predicted returners have no predicted_spend; the dashboard shows 'not available'")
-    test_actual = (df["split"] == "test") & (df["aret"].notna() | df["aspend"].notna())
-    if test_actual.any():
-        warn(f"{int(test_actual.sum())} test rows have actuals; they are dropped")
-        df.loc[df["split"] == "test", ["aret", "aspend"]] = pd.NA
-    stray = (df["aret"] == 0) & df["aspend"].notna()
-    if stray.any():
-        warn(f"{int(stray.sum())} rows have actual_spend but actual_return == 0; actual spend is ignored")
-        df.loc[stray, "aspend"] = pd.NA
     return df
 
 
@@ -527,21 +501,20 @@ def cell(v, digits):
     return None if pd.isna(v) else round(float(v), digits)
 
 
-def build_payload(pred, expl, threshold, horizon, synthetic, source):
+def build_payload(pred, expl, threshold, horizon, source):
     splits = {}
     for s in SPLITS:
         sub = pred[pred["split"] == s]
         if sub.empty:
             continue
         splits[s] = [[r.ID, r.customer_id, r.purchase_date, round(float(r.p), 6), int(r.pred),
-                      cell(r.spend, 2), None if pd.isna(r.aret) else int(r.aret),
-                      cell(r.aspend, 2)] for r in sub.itertuples(index=False)]
+                      cell(r.spend, 2)] for r in sub.itertuples(index=False)]
     expl_map = {}
     if expl is not None and len(expl):
         for r in expl.itertuples(index=False):
             expl_map.setdefault(f"{r.split}|{r.ID}", []).append(
                 [r.model, int(r.rank), r.rule, float(r.weight), cell(r.fidelity_r2, 4)])
-    return {"meta": {"threshold": threshold, "horizon_days": horizon, "synthetic": synthetic,
+    return {"meta": {"threshold": threshold, "horizon_days": horizon,
                      "source": source, "has_explanations": bool(expl_map)},
             "splits": splits, "expl": expl_map}
 
@@ -570,7 +543,7 @@ def build_dashboard(predictions, explanations, out, threshold=0.4, horizon_days=
     pred = load_predictions(predictions, threshold)
     expl = load_explanations(explanations, pred) if explanations and os.path.isfile(explanations) else None
     name = os.path.basename(predictions)
-    payload = build_payload(pred, expl, threshold, horizon_days, "synthetic" in name.lower(), name)
+    payload = build_payload(pred, expl, threshold, horizon_days, name)
 
     blob = json.dumps(payload, separators=(",", ":"), allow_nan=False)
     blob = blob.replace("<", "\\u003c").replace("\u2028", "\\u2028").replace("\u2029", "\\u2029")
@@ -584,14 +557,7 @@ def build_dashboard(predictions, explanations, out, threshold=0.4, horizon_days=
 
 # ---------------------------------------------------------------- step 1 and 2: predictions and LIME
 COLUMNS = ["split", "ID", "customer_id", "purchase_date", "proba_return", "predicted_return",
-           "predicted_spend", "actual_return", "actual_spend"]
-
-
-def _fit_regressor(template, rows: pd.DataFrame, config: dict):
-    """A fresh copy of the tuned regressor, fitted on the returners among `rows`."""
-    returners = regression_rows(rows, config)
-    X, y = split_regression(returners, config)
-    return clone(template).fit(X, y)
+           "predicted_spend"]
 
 
 def _table(split: str, rows: pd.DataFrame, proba, spend, config: dict) -> pd.DataFrame:
@@ -603,39 +569,20 @@ def _table(split: str, rows: pd.DataFrame, proba, spend, config: dict) -> pd.Dat
                         "purchase_date": pd.to_datetime(rows[d["date_column"]]).dt.strftime("%Y-%m-%d").to_numpy(),
                         "proba_return": np.asarray(proba), "predicted_return": predicted,
                         "predicted_spend": np.where(predicted == 1, np.maximum(np.asarray(spend), 0), np.nan)})   # a spend cannot be negative
-    target, spend_target = d["target_classification"], d["target_regression"]
-    if target in rows.columns:                                  # not for test.csv
-        out["actual_return"] = rows[target].to_numpy()
-        out["actual_spend"] = np.where(rows[target].to_numpy() == 1, rows[spend_target].to_numpy(), np.nan)
-    else:
-        out["actual_return"] = np.nan
-        out["actual_spend"] = np.nan
     return out[COLUMNS]
 
 
 def export_predictions(config: dict):
     """Writes the predictions CSV. Returns (table, what the LIME step needs)."""
-    d = config["data"]
     train, test, customers, _ = load_clean(config)
     train, test = prepare_rows(train, customers, config), prepare_rows(test, customers, config)
-    dev, hold = time_holdout_split(train, d["date_column"], config["cv"]["holdout_fraction"])
-    X_dev, y_dev = split_features_target(dev, config)
-    X_hold, _ = split_features_target(hold, config)
     X_test, _ = split_features_target(test, config)
 
     models = config["paths"]["models"]
     classifier = joblib.load(os.path.join(models, "classifier.joblib"))
     regressor = joblib.load(os.path.join(models, "regressor.joblib"))
 
-    # validation: the hold-out, models fitted on the development rows only
-    clf_dev = clone(classifier).fit(X_dev, y_dev)
-    reg_dev = _fit_regressor(regressor, dev, config)
-    blocks = [_table("validation", hold, clf_dev.predict_proba(X_hold)[:, 1], reg_dev.predict(X_hold), config)]
-
-    # test: the saved final models
-    blocks.append(_table("test", test, classifier.predict_proba(X_test)[:, 1], regressor.predict(X_test), config))
-
-    table = pd.concat(blocks, ignore_index=True)
+    table = _table("test", test, classifier.predict_proba(X_test)[:, 1], regressor.predict(X_test), config)
     path = config["dashboard"]["predictions"]
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
     table.to_csv(path, index=False)
