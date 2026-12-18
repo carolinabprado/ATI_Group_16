@@ -285,6 +285,11 @@ paths:
   regression_predictions: "outputs/submissions/regression_predictions.csv"
   figures: "outputs/figures/"
 
+dashboard:                                  # python main.py dashboard  ->  one HTML file, opened by double-click
+  predictions: "outputs/dashboard/predictions.csv"
+  explanations: "outputs/dashboard/explanations.csv"     # LIME: highest, median and mean test prediction of each model
+  html: "outputs/dashboard/dashboard.html"
+
 client:
   required_fields: ["customer_id", "purchase_date", "Total a Pagar", "prior_purchase_count"]
   # a first purchase has no history yet: these are 0 in the training data (other history fields stay empty)
@@ -346,6 +351,7 @@ explain:
   n_rows: 1000
   n_background: 100
   n_repeats: 5
+  lime_num_features: 5                    # rules of LIME's local linear model (class: 5)
   random_state: 42
   classification_ids: [10001650, 10004971]  # one high (0.90) and one low (0.15) probability
   regression_ids: [10007203, 10002497]      # one high (12,854 EUR) and one low (176 EUR) expected spend

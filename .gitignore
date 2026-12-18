@@ -11,4 +11,5 @@ models/*
 !models/.gitkeep
 outputs/**/*.csv
 outputs/figures/*
+outputs/dashboard/*.html
 !outputs/**/.gitkeep
