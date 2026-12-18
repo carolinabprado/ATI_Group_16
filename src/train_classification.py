@@ -42,10 +42,11 @@ def train_classification(config: dict) -> None:
 
     if tuning.get("enabled", False):
         inner_cv = make_cv({**config["cv"], "n_splits": tuning["n_splits"]})
+        search_space = tuning["search_spaces"][c["model"]["type"]]
         fold_scores, oof = nested_cross_validate(pipeline, X_dev, y_dev, cv, inner_cv, scorers, metric,
-                                                 tuning["search_space"], tuning["n_trials"], config["seed"])
+                                                 search_space, tuning["n_trials"], config["seed"])
         pipeline, study = tune_pipeline(pipeline, X_dev, y_dev, inner_cv, scorers[metric],
-                                        tuning["search_space"], tuning["n_trials"], config["seed"])
+                                        search_space, tuning["n_trials"], config["seed"])
         report += [cv_report(fold_scores, c["metrics"], metric, "Nested CV (honest score of the tuning)"),
                    tuning_report(study, fold_scores, metric)]
     else:
