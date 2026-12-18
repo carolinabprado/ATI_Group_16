@@ -70,6 +70,7 @@ tr.click:hover td{background:var(--soft)}
 .kv div{padding:6px 10px;border-bottom:1px solid var(--line)}
 .kv .h{background:var(--soft);font-weight:600;color:var(--mute);font-size:12px}
 .kv .l{color:var(--mute)}
+.pick{margin:2px 6px 2px 0;padding:2px 8px;border:1px solid var(--line);background:#fff;cursor:pointer;font:inherit}
 .kv div:nth-last-child(-n+2){border-bottom:0}
 .big{font-size:18px;font-weight:600}
 .accent{color:var(--accent)}
@@ -246,7 +247,7 @@ function renderSel() {
   cell("big" + (pred ? " accent" : ""), pred ? "Yes" : "No");
   cell("l", "Return probability");
   cell("", fmtP(p) + "  (threshold " + (T * 100).toFixed(0) + " %)");
-  cell("l", "Spend in the " + H + " days");
+  cell("l", "Predicted spend in the next " + H + " days");
   cell("", pred ? fmtEur(spend) : "not shown (predicted not to return)");
   res.appendChild(kv);
   const win = date + " to " + addDays(date, H);
@@ -273,13 +274,22 @@ function renderSel() {
 }
 
 /* ---------- optional explanations ---------- */
+function explainedPurchases() {
+  const box = el("p", {class:"help"}, "Purchases with an explanation (click to open): ");
+  D.splits[st.split].filter(r => D.expl[st.split + "|" + r[0]]).forEach(r => {
+    const b = el("button", {class:"pick", type:"button"}, "ID " + r[0] + " (customer " + r[1] + ")");
+    b.addEventListener("click", () => { st.cust = r[1]; st.pid = r[0]; $("cust").value = r[1]; renderSel(); renderTop(); renderCharts(); });
+    box.appendChild(b);
+  });
+  return box;
+}
 function renderExpl(row) {
   const sec = $("explSec"), body = $("explBody");
   if (!D.meta.has_explanations) { sec.style.display = "none"; return; }
   sec.style.display = "block"; body.textContent = "";
-  if (!row) { body.appendChild(el("p", {class:"empty"}, "Select a customer to see the explanation.")); return; }
+  if (!row) { body.appendChild(el("p", {class:"empty"}, "Select a customer to see the explanation.")); body.appendChild(explainedPurchases()); return; }
   const rows = D.expl[st.split + "|" + row[0]] || [];
-  if (!rows.length) { body.appendChild(el("p", {class:"empty"}, "No explanation was exported for this purchase.")); return; }
+  if (!rows.length) { body.appendChild(el("p", {class:"empty"}, "No explanation was exported for this purchase.")); body.appendChild(explainedPurchases()); return; }
   const g = el("div", {class:"grid2"});
   for (const m of ["classification", "regression"]) {
     const part = el("div");
