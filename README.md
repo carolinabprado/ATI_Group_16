@@ -20,7 +20,7 @@ For each purchase, the pipeline predicts whether the customer buys again within 
 
 ```
 .
-├── main.py                     # entry point: train, predict, client, dashboard
+├── main.py                     # entry point: clean, train, predict, client, dashboard
 ├── config.yaml                 # all tunable settings live here
 ├── requirements.txt
 ├── README.md                   # this file
@@ -59,19 +59,19 @@ For each purchase, the pipeline predicts whether the customer buys again within 
 
 ## Setup
 
-Requires **Python 3.12**. Tested on Windows 11 (Python 3.12.6) and macOS 26.6.2 (Python 3.12.8).
+Requires **Python 3.12 or 3.13** (both tested). Python 3.14 and later were not tested, and 3.11 or older does not work (numpy 2.5). Tested on Windows 11 (Python 3.12.6 and 3.13) and macOS 26.6.2 (Python 3.12.8).
 
 **Mac / Linux**
 ```bash
-brew install libomp   # Mac only, needed by XGBoost
-python3.12 -m venv venv
+brew install libomp    # Mac only, needed by XGBoost
+python3 -m venv venv   # Python 3.12 or 3.13
 source venv/bin/activate
 pip install -r requirements.txt
 ```
 
 **Windows (PowerShell)**
 ```powershell
-py -3.12 -m venv venv
+py -3.12 -m venv venv   # or py -3.13
 venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 ```
