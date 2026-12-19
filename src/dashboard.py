@@ -4,12 +4,15 @@ Nothing runs live and nothing talks to a server: the data from the saved models 
 Step 1  export_predictions   the predictions of BOTH models for test.csv (outcomes never seen), made by the
                              saved final models (models/classifier.joblib, models/regressor.joblib)
         The expected spend is given only for purchases predicted to return (probability >= classification.threshold).
-Step 2  export_explanations  LIME for the highest, median and mean test prediction of each model
-Step 3  build_dashboard      the two CSVs (outputs/dashboard/) -> outputs/dashboard/dashboard.html
+Step 2  export_lime           LIME for the highest, median and mean test prediction of each model
+Step 3  export_shap          SHAP for EVERY test purchase (the 5 variables that moved the prediction most), both models
+Step 4  build_dashboard      the CSVs (outputs/dashboard/) -> outputs/dashboard/dashboard.html
 
 predictions CSV   split, ID, customer_id, purchase_date, proba_return, predicted_return, predicted_spend
                   (spend is empty when the purchase is not predicted to return)
-explanations CSV  split, ID, model, rank, rule, weight, fidelity_r2   (model: classification | regression)
+lime CSV           split, ID, model, rank, rule, weight, fidelity_r2   (model: classification | regression)
+shap CSV          split, ID, model, rank, variable, value, contribution, base_value
+                  (rank 1-5: the largest contributions; rank 6: all other variables added up)
 """
 import base64
 import json
@@ -22,12 +25,13 @@ import pandas as pd
 
 from src.classification import split_features_target
 from src.data import load_clean
-from src.explain import lime_explanations
+from src.explain import group_by_variable, lime_explanations, shap_explanation
 from src.train_classification import prepare_rows
 
 PRED_COLS = ["split", "ID", "customer_id", "purchase_date", "proba_return", "predicted_return",
              "predicted_spend"]
-EXPL_COLS = ["split", "ID", "model", "rank", "rule", "weight", "fidelity_r2"]
+LIME_COLS = ["split", "ID", "model", "rank", "rule", "weight", "fidelity_r2"]
+SHAP_COLS = ["split", "ID", "model", "rank", "variable", "value", "contribution", "base_value"]
 SPLITS = ["test"]       # only test.csv: the one set whose outcomes we have never seen
 MODELS = ["classification", "regression"]
 
@@ -86,6 +90,7 @@ svg .mark{stroke:var(--ink);stroke-width:1.5;stroke-dasharray:4 3}
 .wbar{display:inline-block;height:8px;vertical-align:middle;margin-right:6px}
 .wbar.pos{background:var(--accent)}.wbar.neg{background:#8a949b}
 #explSec{display:none}
+#shapSec{display:none}
 #globSec{display:none}
 #globBody img{max-width:100%;margin-bottom:12px}
 footer{margin-top:32px;color:var(--mute);font-size:12px}
@@ -108,6 +113,12 @@ footer{margin-top:32px;color:var(--mute);font-size:12px}
   </div>
   <div id="result" style="margin-top:16px"></div>
   <div id="history" style="margin-top:16px"></div>
+</section>
+
+<section id="shapSec">
+  <h2>Why this prediction (SHAP)</h2>
+  <p class="help" id="shapHelp"></p>
+  <div id="shapBody"></div>
 </section>
 
 <section id="explSec">
@@ -241,7 +252,7 @@ function renderSel() {
   if (!row) {
     sel.disabled = true;
     res.appendChild(el("p", {class:"empty"}, "No customer selected. Search above or click a customer in the top list."));
-    renderExpl(null); return;
+    renderExpl(null); renderShap(null); return;
   }
   const a = P.by.get(st.cust);
   sel.disabled = false;
@@ -279,7 +290,46 @@ function renderSel() {
   });
   tb.appendChild(body); wrap.appendChild(tb); hist.appendChild(wrap);
   if (a.length > 200) hist.appendChild(el("p", {class:"help"}, "Showing the latest 200 of " + a.length + " purchases."));
-  renderExpl(row);
+  renderExpl(row); renderShap(row);
+}
+
+/* ---------- SHAP: every purchase ---------- */
+function renderShap(row) {
+  const sec = $("shapSec"), body = $("shapBody");
+  if (!D.meta.has_shap) { sec.style.display = "none"; return; }
+  sec.style.display = "block"; body.textContent = "";
+  $("shapHelp").textContent = "The five variables that moved the prediction of the selected purchase the most, and all the others together. " +
+    "Each contribution is the change from the average prediction; they add up to the prediction of this purchase.";
+  if (!row) { body.appendChild(el("p", {class:"empty"}, "Select a customer to see the explanation.")); return; }
+  const rows = D.shap[st.split + "|" + row[0]] || [];
+  const g = el("div", {class:"grid2"});
+  for (const m of ["classification", "regression"]) {
+    const part = el("div");
+    part.appendChild(el("h2", null, m === "classification" ? "Return decision" : "Expected spend"));
+    const mine = rows.filter(r => r[0] === m).sort((x, y) => x[1] - y[1]);
+    const cls = m === "classification";
+    if (!cls && !row[4]) part.appendChild(el("p", {class:"empty"}, "Not shown: predicted not to return."));
+    else if (!mine.length) part.appendChild(el("p", {class:"empty"}, "No SHAP values for this purchase."));
+    else {
+      const base = mine[0][5], now = cls ? row[3] : row[5];
+      part.appendChild(el("p", {class:"help"}, "Average " + (cls ? fmtP(base) : fmtEur(base)) + ", this purchase " + (cls ? fmtP(now) : fmtEur(now)) + "."));
+      const maxw = Math.max(...mine.map(r => Math.abs(r[4]))) || 1;
+      const tb = el("table"), h = el("tr");
+      ["Variable", "Value", cls ? "Change (points)" : "Change (EUR)"].forEach(x => h.appendChild(el("th", null, x)));
+      const thead = el("thead"); thead.appendChild(h); tb.appendChild(thead);
+      const tbody = el("tbody");
+      mine.forEach(r => {
+        const tr = el("tr"); tr.appendChild(el("td", null, r[2])); tr.appendChild(el("td", null, r[3]));
+        const v = cls ? r[4] * 100 : r[4], txt = (v >= 0 ? "+" : "") + (cls ? v.toFixed(1) : Math.round(v).toLocaleString("en-US"));
+        const td = el("td"); const b = el("span", {class:"wbar " + (r[4] >= 0 ? "pos" : "neg"), style:"width:" + Math.max(2, Math.abs(r[4]) / maxw * 60) + "px"});
+        td.appendChild(b); td.appendChild(document.createTextNode(txt));
+        tr.appendChild(td); tbody.appendChild(tr);
+      });
+      tb.appendChild(tbody); part.appendChild(tb);
+    }
+    g.appendChild(part);
+  }
+  body.appendChild(g);
 }
 
 /* ---------- optional explanations ---------- */
@@ -537,7 +587,7 @@ def cell(v, digits):
     return None if pd.isna(v) else round(float(v), digits)
 
 
-def build_payload(pred, expl, threshold, horizon, source, figures=None):
+def build_payload(pred, expl, threshold, horizon, source, figures=None, shap=None):
     splits = {}
     for s in SPLITS:
         sub = pred[pred["split"] == s]
@@ -550,19 +600,25 @@ def build_payload(pred, expl, threshold, horizon, source, figures=None):
         for r in expl.itertuples(index=False):
             expl_map.setdefault(f"{r.split}|{r.ID}", []).append(
                 [r.model, int(r.rank), r.rule, float(r.weight), cell(r.fidelity_r2, 4)])
+    shap_map = {}
+    if shap is not None and len(shap):
+        for r in shap.itertuples(index=False):
+            shap_map.setdefault(f"{r.split}|{r.ID}", []).append(
+                [r.model, int(r.rank), r.variable, "" if pd.isna(r.value) else str(r.value),
+                 round(float(r.contribution), 6), round(float(r.base_value), 6)])
     return {"meta": {"threshold": threshold, "horizon_days": horizon,
-                     "source": source, "has_explanations": bool(expl_map)},
-            "splits": splits, "expl": expl_map, "figures": figures or {}}
+                     "source": source, "has_explanations": bool(expl_map), "has_shap": bool(shap_map)},
+            "splits": splits, "expl": expl_map, "shap": shap_map, "figures": figures or {}}
 
 
-def load_explanations(path, pred):
-    df = read_csv(path, EXPL_COLS)
+def load_lime(path, pred):
+    df = read_csv(path, LIME_COLS)
     if df.empty:
         return None
     df["split"] = df["split"].str.lower()
     bad = ~df["model"].isin(MODELS)
     if bad.any():
-        fail(f"explanations: model must be one of {MODELS}")
+        fail(f"lime: model must be one of {MODELS}")
     df["rank"] = num(df["rank"], "rank", allow_empty=False)
     df["weight"] = num(df["weight"], "weight", allow_empty=False)
     df["fidelity_r2"] = num(df["fidelity_r2"], "fidelity_r2")
@@ -574,12 +630,30 @@ def load_explanations(path, pred):
     return df.sort_values(["split", "ID", "model", "rank"])
 
 
-def build_dashboard(predictions, explanations, out, threshold=0.4, horizon_days=90, figures=None):
-    """predictions / explanations: CSV paths (explanations may be None). Writes the HTML file `out`."""
+def load_shap(path, pred):
+    df = read_csv(path, SHAP_COLS)
+    if df.empty:
+        return None
+    df["split"] = df["split"].str.lower()
+    if (~df["model"].isin(MODELS)).any():
+        fail(f"shap: model must be one of {MODELS}")
+    df["rank"] = num(df["rank"], "rank", allow_empty=False)
+    df["contribution"] = num(df["contribution"], "contribution", allow_empty=False)
+    df["base_value"] = num(df["base_value"], "base_value", allow_empty=False)
+    keys = set(zip(pred["split"], pred["ID"]))
+    known = [k in keys for k in zip(df["split"], df["ID"])]
+    if not all(known):
+        warn(f"{len(known) - sum(known)} shap rows match no (split, ID) in predictions; dropped")
+    return df[known].sort_values(["split", "ID", "model", "rank"])
+
+
+def build_dashboard(predictions, lime, out, threshold=0.4, horizon_days=90, figures=None, shap=None):
+    """predictions / lime / shap: CSV paths (lime and shap may be None). Writes the HTML file `out`."""
     pred = load_predictions(predictions, threshold)
-    expl = load_explanations(explanations, pred) if explanations and os.path.isfile(explanations) else None
+    expl = load_lime(lime, pred) if lime and os.path.isfile(lime) else None
+    shap_table = load_shap(shap, pred) if shap and os.path.isfile(shap) else None
     name = os.path.basename(predictions)
-    payload = build_payload(pred, expl, threshold, horizon_days, name, figures)
+    payload = build_payload(pred, expl, threshold, horizon_days, name, figures, shap_table)
 
     blob = json.dumps(payload, separators=(",", ":"), allow_nan=False)
     blob = blob.replace("<", "\\u003c").replace("\u2028", "\\u2028").replace("\u2029", "\\u2029")
@@ -635,7 +709,7 @@ def _pick(values: pd.Series) -> dict:
             "mean": (values - values.mean()).abs().idxmin()}
 
 
-def export_explanations(table: pd.DataFrame, extra, config: dict) -> None:
+def export_lime(table: pd.DataFrame, extra, config: dict) -> None:
     """LIME for the highest, median and mean test prediction of each model (test rows: the models never saw them)."""
     X_background, X_test, classifier, regressor = extra
     lime_config = config["dashboard"]
@@ -657,10 +731,55 @@ def export_explanations(table: pd.DataFrame, extra, config: dict) -> None:
                 rows.append({"split": "test", "ID": test_table.loc[i, "ID"], "model": mode, "which": name,
                              "rank": rank, "rule": rule, "weight": weight, "fidelity_r2": e.score})
     out = pd.DataFrame(rows)
-    path = lime_config["explanations"]
+    path = lime_config["lime"]
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
     out.to_csv(path, index=False)
     print(f"LIME: {out[['model', 'ID']].drop_duplicates().shape[0]} explanations -> {path}")
+
+
+def _display(value) -> str:
+    """A value as shown next to a variable: whole numbers without decimals, text as it is, gaps as 'unknown'."""
+    if pd.isna(value):
+        return "unknown"
+    if isinstance(value, (float, np.floating)):
+        return str(int(value)) if value == int(value) else str(round(float(value), 2))
+    return str(value)
+
+
+def export_shap(table: pd.DataFrame, extra, config: dict) -> None:
+    """SHAP for every test purchase: the classifier for all of them, the regressor for the predicted returners
+    (the only ones with an expected spend). Per purchase: the `top` largest contributions and the rest added up.
+    The background is a sample of the training purchases; each test purchase is explained on its own row."""
+    X_background, X_test, classifier, regressor = extra
+    explain_config = config["explain"]
+    seed, n_background, top = config["seed"], explain_config.get("n_background", 100), 5
+    test_table = table[table["split"] == "test"].reset_index(drop=True)
+    X_test = X_test.reset_index(drop=True)
+    returners = test_table.index[test_table["predicted_return"] == 1]
+
+    rows = []
+    for mode, pipeline, index in [("classification", classifier, test_table.index),
+                                  ("regression", regressor, returners)]:
+        X = X_test.loc[index]
+        explanation = shap_explanation(pipeline, X, X_background, n_background, seed, mode)
+        explanation = group_by_variable(explanation, pipeline, X, config[mode]["preprocessing"]["categorical_features"])
+        for k, i in enumerate(index):
+            person = explanation[k]
+            contributions = pd.Series(person.values, index=person.feature_names)
+            largest = contributions.reindex(contributions.abs().sort_values(ascending=False).index)[:top]
+            values = pd.Series(person.data, index=person.feature_names)
+            for rank, (name, push) in enumerate(largest.items(), start=1):
+                rows.append({"split": "test", "ID": test_table.loc[i, "ID"], "model": mode, "rank": rank,
+                             "variable": name, "value": _display(values[name]), "contribution": push,
+                             "base_value": person.base_values})
+            rows.append({"split": "test", "ID": test_table.loc[i, "ID"], "model": mode, "rank": top + 1,
+                         "variable": "all other variables", "value": "",
+                         "contribution": contributions.sum() - largest.sum(), "base_value": person.base_values})
+    out = pd.DataFrame(rows, columns=SHAP_COLS)
+    path = config["dashboard"]["shap"]
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    out.to_csv(path, index=False)
+    print(f"SHAP: {out[['model', 'ID']].drop_duplicates().shape[0]} explanations -> {path}")
 
 
 def global_figures(config: dict) -> dict:
@@ -685,7 +804,8 @@ def global_figures(config: dict) -> dict:
 def run_dashboard(config: dict) -> None:
     """The whole `python main.py dashboard` command (needs both trained models)."""
     table, extra = export_predictions(config)
-    export_explanations(table, extra, config)
+    export_lime(table, extra, config)
+    export_shap(table, extra, config)
     d = config["dashboard"]
-    build_dashboard(d["predictions"], d["explanations"], d["html"], config["classification"]["threshold"],
-                    figures=global_figures(config))
+    build_dashboard(d["predictions"], d["lime"], d["html"], config["classification"]["threshold"],
+                    figures=global_figures(config), shap=d["shap"])

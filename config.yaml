@@ -287,7 +287,8 @@ paths:
 
 dashboard:                                  # python main.py dashboard  ->  one HTML file, opened by double-click
   predictions: "outputs/dashboard/predictions.csv"
-  explanations: "outputs/dashboard/explanations.csv"     # LIME: highest, median and mean test prediction of each model
+  lime: "outputs/dashboard/lime.csv"                     # LIME: highest, median and mean test prediction of each model
+  shap: "outputs/dashboard/shap.csv"                     # SHAP: the 5 largest contributions of every test purchase
   html: "outputs/dashboard/dashboard.html"
 
 client:
