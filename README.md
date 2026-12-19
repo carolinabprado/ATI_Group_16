@@ -43,6 +43,7 @@ For each purchase, the pipeline predicts whether the customer buys again within 
 │   └── 02_explainability.ipynb # global and individual explanations (permutation, SHAP, LIME)
 ├── examples/                   # new_customer.json, returning_customer.json (for `client`)
 ├── data/raw/                   # train.csv, test.csv, clientes.csv, sample_submission.csv
+├── data/processed/             # cleaned train, test and clientes (created by clean)
 ├── models/                     # saved models (created by `train`, not tracked in git)
 ├── outputs/
 │   ├── submissions/            # submission.csv, regression_predictions.csv (created by `predict`)
@@ -51,7 +52,7 @@ For each purchase, the pipeline predicts whether the customer buys again within 
 └── reports/
     ├── classification_runs.csv # scoreboard: one row per run
     ├── regression_runs.csv
-    ├── cleaning_report.csv     # what the cleaning changed
+    ├── cleaning_report.csv     # what the cleaning changed (created by `clean`)
     ├── classification/         # one full report per run
     └── regression/
 ```
@@ -80,9 +81,10 @@ If PowerShell blocks the activation script, run `Set-ExecutionPolicy -Scope Proc
 ## How to run
 
 ```bash
-python main.py train --task classification   # about 15 minutes: raw data -> models/
-python main.py train --task regression       # about 12 minutes
-python main.py predict                        # seconds: writes outputs/submissions/
+python main.py clean                          # raw data -> data/processed/ (optional, for consultation)
+python main.py train --task classification    # raw data -> models/
+python main.py train --task regression
+python main.py predict                        # writes outputs/submissions/
 python main.py client --input examples/new_customer.json        # a first-time customer
 python main.py client --input examples/returning_customer.json  # a returning customer
 python main.py dashboard                      # outputs/dashboard/dashboard.html (needs both models trained)
@@ -93,13 +95,16 @@ python main.py dashboard                      # outputs/dashboard/dashboard.html
 - `predict` writes `outputs/submissions/submission.csv` (`ID`, `repeat_purchase_90d`) and `outputs/submissions/regression_predictions.csv` (the expected spend of the purchases predicted to return).
 - Every choice (model, threshold, search spaces, feature groups) is in `config.yaml`; no code needs to change. The seed is fixed: a fresh clone on Windows reproduced the numbers here exactly.
 - Each `train` adds a row to `reports/*_runs.csv` and a report to `reports/`. Yellow warnings during `train` are expected and harmless: the earliest purchases (July 2015) have no customer history yet, so a few history columns are empty in the first small tuning folds, and the iterative imputer reaches its iteration limit.
+
 ## Data exploration and cleaning
 
-`notebooks/01_eda_cleaning.ipynb` documents every finding and decision (verdict table in section 14). The rules live in `config.yaml` (`cleaning:`) and are applied by `src/cleaning.py`:
+`notebooks/01_eda_cleaning.ipynb` documents every finding and decision (verdict table in section 14). The rules live in `config.yaml` (`cleaning:`) and are applied by `src/cleaning.py`: 
 
 - 65 empty train rows are dropped (train only; test rows are never dropped): 6,469 train and 986 test purchases remain.
 - 1e9 placeholders, sign flips, inflated values and impossible `-4` day gaps are repaired with exact identities between columns, or set to NaN when none exists.
 - Columns we do not model on are listed in `data.drop_columns`; `customer_type` in `clientes.csv` is empty and dropped.
+
+`python main.py clean` writes the cleaned files to `data/processed/`; the pipeline itself cleans the raw files in memory every time.
 
 ## Method
 
