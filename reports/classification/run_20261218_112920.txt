@@ -1,0 +1,270 @@
+Run: 20261218_112920
+metrics:
+- roc_auc
+- accuracy
+- balanced_accuracy
+- f1
+- precision
+- recall
+selection_metric: roc_auc
+threshold: 0.4
+evaluate_holdout: false
+scoreboard: reports/final_runs.csv
+reports_dir: reports/final
+preprocessing:
+  encoder: onehot
+  scaler: standard
+  min_frequency: 20
+  numeric_strategy: iterative
+  missing_indicators: false
+  max_iter: 10
+  n_neighbors: 5
+  n_estimators: 50
+  random_state: 42
+  numeric_features:
+  - Total a Pagar
+  - Total Portes
+  - Total Desc_ Global
+  - Total Desc_ Linha
+  - Custo
+  - N_ Detalhes
+  - invoice_count_current_purchase
+  - days_since_previous_purchase
+  - customer_tenure_days
+  - prior_purchase_count
+  - prior_total_spend
+  - prior_mean_purchase_value
+  - prior_std_purchase_value
+  - prior_min_purchase_value
+  - prior_max_purchase_value
+  - prior_mean_gap_days
+  - prior_std_gap_days
+  - purchase_count_30d
+  - spend_30d
+  - purchase_count_90d
+  - spend_90d
+  - purchase_count_180d
+  - spend_180d
+  - purchase_count_365d
+  - spend_365d
+  - purchase_month
+  - purchase_weekday
+  - overdue_ratio
+  - spend_trend_90_365
+  - count_trend_90_365
+  - value_vs_mean
+  - margin_share
+  - discount_share
+  - years_as_customer
+  - gap_cv
+  - gap_z90
+  - purchases_per_90d_life
+  categorical_features:
+  - payment_type
+  - salesperson
+  - transport_method
+  - country_or_region
+  - commercial_region
+  - island
+customer_history:
+  enabled: true
+  horizon_days: 90
+  smoothing: 5
+feature_selection:
+  enabled: false
+  method: vote
+  min_votes: 2
+  k: 15
+  threshold: mean
+  random_state: 42
+model:
+  type: xgboost
+  params:
+    random_state: 42
+    n_jobs: -1
+tuning:
+  enabled: false
+  n_trials: 30
+  n_splits: 3
+  search_spaces:
+    decision_tree:
+      model__max_depth:
+        type: int
+        low: 1
+        high: 20
+      model__min_samples_leaf:
+        type: int
+        low: 1
+        high: 200
+        log: true
+      model__criterion:
+        type: categorical
+        choices:
+        - gini
+        - entropy
+    logistic_regression:
+      model__C:
+        type: float
+        low: 0.0001
+        high: 100
+        log: true
+    naive_bayes:
+      model__var_smoothing:
+        type: float
+        low: 1.0e-12
+        high: 0.1
+        log: true
+    random_forest:
+      model__max_depth:
+        type: int
+        low: 2
+        high: 30
+      model__min_samples_leaf:
+        type: int
+        low: 1
+        high: 200
+        log: true
+      model__max_features:
+        type: categorical
+        choices:
+        - sqrt
+        - 0.5
+        - 1.0
+    adaboost:
+      model__n_estimators:
+        type: int
+        low: 25
+        high: 150
+        log: true
+      model__learning_rate:
+        type: float
+        low: 0.01
+        high: 1.0
+        log: true
+    gradient_boosting:
+      model__n_estimators:
+        type: int
+        low: 25
+        high: 500
+        log: true
+      model__learning_rate:
+        type: float
+        low: 0.01
+        high: 0.5
+        log: true
+      model__max_depth:
+        type: int
+        low: 1
+        high: 6
+      model__min_samples_leaf:
+        type: int
+        low: 1
+        high: 200
+        log: true
+      model__subsample:
+        type: float
+        low: 0.5
+        high: 1.0
+    hist_gradient_boosting:
+      model__max_iter:
+        type: int
+        low: 25
+        high: 500
+        log: true
+      model__learning_rate:
+        type: float
+        low: 0.01
+        high: 0.5
+        log: true
+      model__max_leaf_nodes:
+        type: int
+        low: 2
+        high: 63
+        log: true
+      model__min_samples_leaf:
+        type: int
+        low: 5
+        high: 200
+        log: true
+      model__l2_regularization:
+        type: float
+        low: 1.0e-06
+        high: 10.0
+        log: true
+    xgboost:
+      model__n_estimators:
+        type: int
+        low: 50
+        high: 600
+        log: true
+      model__learning_rate:
+        type: float
+        low: 0.01
+        high: 0.3
+        log: true
+      model__max_depth:
+        type: int
+        low: 1
+        high: 8
+      model__min_child_weight:
+        type: float
+        low: 1.0
+        high: 50.0
+        log: true
+      model__subsample:
+        type: float
+        low: 0.5
+        high: 1.0
+      model__colsample_bytree:
+        type: float
+        low: 0.5
+        high: 1.0
+      model__reg_lambda:
+        type: float
+        low: 0.01
+        high: 10.0
+        log: true
+      model__reg_alpha:
+        type: float
+        low: 0.001
+        high: 10.0
+        log: true
+      model__gamma:
+        type: float
+        low: 0.0
+        high: 5.0
+============================================================
+
+Cross-validation, development rows (5 time-ordered folds, selection metric: roc_auc)
+
+ fold  train  validation   gap  roc_auc  accuracy  balanced_accuracy    f1  precision  recall
+    1  1.000       0.717 0.283    0.717     0.682              0.658 0.747      0.724   0.771
+    2  1.000       0.763 0.237    0.763     0.688              0.678 0.734      0.681   0.797
+    3  1.000       0.733 0.267    0.733     0.657              0.646 0.705      0.683   0.728
+    4  1.000       0.760 0.240    0.760     0.662              0.651 0.713      0.671   0.760
+    5  1.000       0.742 0.258    0.742     0.664              0.664 0.689      0.641   0.745
+
+                   mean   std
+roc_auc           0.743 0.019
+accuracy          0.671 0.014
+balanced_accuracy 0.659 0.012
+f1                0.717 0.023
+precision         0.680 0.030
+recall            0.760 0.026
+
+roc_auc: train-validation gap mean = +0.257
+
+Out-of-fold predictions, development set (validated rows only) (threshold 0.4):
+
+        predicted 0  predicted 1
+true 0         1079          849
+true 1          571         1811
+
+              precision    recall  f1-score   support
+
+           0       0.65      0.56      0.60      1928
+           1       0.68      0.76      0.72      2382
+
+    accuracy                           0.67      4310
+   macro avg       0.67      0.66      0.66      4310
+weighted avg       0.67      0.67      0.67      4310

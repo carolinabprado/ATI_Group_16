@@ -16,19 +16,11 @@ from datetime import datetime
 import joblib
 
 from src.classification import build_pipeline, make_cv, split_features_target, time_holdout_split
-from src.data import drop_columns, join_customers, load_clean
+from src.data import load_clean, prepare_rows
 from src.evaluate import build_scorers, cross_validate_pipeline, cv_report, oof_classification_report
-from src.features import add_features
 from src.results import save_run, save_scores
 from src.tuning import nested_cross_validate, tune_pipeline, tuning_report
 from src.explain import explain_global, explain_rows
-
-def prepare_rows(df, customers, config):
-    """Same steps for train, test.csv and a client purchase (cleaning happens before)."""
-    df = drop_columns(df, config) # remove useless columns (random_noise, addresses...)
-    keep = [config["data"]["customer_column"]] + config["data"].get("customer_columns", []) # add 4 columns from clientes.csv
-    df = join_customers(df, customers[keep], config["data"]["customer_column"]) # add engineered features
-    return add_features(df, config["data"]["date_column"])
 
 
 def train_classification(config: dict) -> None:
@@ -40,7 +32,7 @@ def train_classification(config: dict) -> None:
     dev, holdout = time_holdout_split(train, config["data"]["date_column"], config["cv"]["holdout_fraction"])
     X_dev, y_dev = split_features_target(dev, config)
 
-    scorers = build_scorers(c["metrics"])
+    scorers = build_scorers(c["metrics"], c["threshold"])
     metric = c["selection_metric"]
     cv = make_cv(config["cv"])
     cache = tempfile.mkdtemp(prefix="clf_cache_")          # fitted prep/selection reused between trials
@@ -50,10 +42,11 @@ def train_classification(config: dict) -> None:
 
     if tuning.get("enabled", False):
         inner_cv = make_cv({**config["cv"], "n_splits": tuning["n_splits"]})
+        search_space = tuning["search_spaces"][c["model"]["type"]]
         fold_scores, oof = nested_cross_validate(pipeline, X_dev, y_dev, cv, inner_cv, scorers, metric,
-                                                 tuning["search_space"], tuning["n_trials"], config["seed"])
+                                                 search_space, tuning["n_trials"], config["seed"])
         pipeline, study = tune_pipeline(pipeline, X_dev, y_dev, inner_cv, scorers[metric],
-                                        tuning["search_space"], tuning["n_trials"], config["seed"])
+                                        search_space, tuning["n_trials"], config["seed"])
         report += [cv_report(fold_scores, c["metrics"], metric, "Nested CV (honest score of the tuning)"),
                    tuning_report(study, fold_scores, metric)]
     else:

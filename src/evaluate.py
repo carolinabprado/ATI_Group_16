@@ -4,12 +4,13 @@ with out-of-fold probabilities. Adapted from ETAI-Pipeline src/evaluate.py (week
 """
 import numpy as np
 import pandas as pd
-from scipy import stats
-from sklearn.metrics import classification_report, confusion_matrix, fbeta_score, get_scorer, make_scorer
+from sklearn.metrics import (accuracy_score, balanced_accuracy_score, classification_report, confusion_matrix, f1_score,
+                             fbeta_score, get_scorer, make_scorer, precision_score, recall_score)
 from sklearn.model_selection import cross_validate
 from sklearn.metrics import root_mean_squared_error, mean_absolute_error, r2_score
 
-SHORT_NAMES = {'neg_root_mean_squared_error':'RMSE', 'neg_mean_absolute_error':'MAE'}
+SHORT_NAMES = {"neg_root_mean_squared_error": "RMSE", "neg_mean_absolute_error": "MAE"}
+
 
 def flip_neg_scores(fold_scores, selection_metric):
     """ Turning sklearn metrics's scores into positive values(RMSE, MAE)"""
@@ -28,31 +29,45 @@ def flip_neg_scores(fold_scores, selection_metric):
 
     return out.rename(columns = SHORT_NAMES )
 
-def build_scorers(metrics: list) -> dict:
+# the metrics that need a decision (0/1), not a probability
+_AT_THRESHOLD = {"accuracy": accuracy_score, "balanced_accuracy": balanced_accuracy_score, "f1": f1_score,
+                 "precision": precision_score, "recall": recall_score}
+
+
+def _decide(metric, threshold: float):
+    """The metric of the decision `probability >= threshold`."""
+    return lambda y_true, proba: metric(y_true, (proba >= threshold).astype(int))
+
+
+def build_scorers(metrics: list, threshold: float = None) -> dict:
     """
     {name: scorer} for scikit-learn metric names (`accuracy`, `roc_auc`, ...), plus `fbeta_<beta>`
-    (e.g. `fbeta_2`: recall weighted twice as much as precision).
+    (e.g. `fbeta_2`: recall weighted twice as much as precision). With a `threshold`, the metrics
+    that need a decision (accuracy, f1, ...) score "probability >= threshold" instead of the default 0.5.
     """
     scorers = {}
     for name in metrics:
         if name.startswith("fbeta_"):
             scorers[name] = make_scorer(fbeta_score, beta=float(name.split("_", 1)[1]), zero_division=0)
+        elif threshold is not None and name in _AT_THRESHOLD:
+            scorers[name] = make_scorer(_decide(_AT_THRESHOLD[name], threshold), response_method="predict_proba")
         else:
             scorers[name] = get_scorer(name)
     return scorers
 
 
-def cross_validate_pipeline(pipeline, X, y, cv, scorers: dict, selection_metric: str, n_jobs: int = 1, task:str = 'classification'):
+def cross_validate_pipeline(pipeline, X, y, cv, scorers: dict, selection_metric: str, n_jobs: int = 1, task: str = "classification"):
     """
     Fits a fresh copy of `pipeline` (preprocessing included) on each fold's training part and
     scores it on that fold's validation part, on every metric in `scorers`.
 
-    Returns (fold_scores, oof_proba):
+    Returns (fold_scores, oof_pred):
       - fold_scores: one row per fold with the validation score of every metric, plus the
         train score and train-validation gap of `selection_metric`;
-      - oof_proba: out-of-fold probability of the positive class for every row, from the
-        fold model that did not train on it. `cv` must be a partition (each row validated
-        at most once); rows never validated stay NaN.
+      - oof_pred: the out-of-fold prediction of every row, from the fold model that did not
+        train on it: the probability of the positive class (classification) or the predicted
+        value (regression). `cv` must be a partition (each row validated at most once); rows
+        never validated stay NaN.
     """
     scores = cross_validate(pipeline, X, y, cv=cv, scoring=scorers, return_train_score=True,
                             return_estimator=True, return_indices=True, n_jobs=n_jobs)
@@ -106,21 +121,3 @@ def oof_regression_report(y_true, oof_pred) -> str:
                f"R2: {r2_score(y_true, y_pred):.3f}   ")
     
     return f"Out-of-fold predictions, development set (validated rows only):\n" + report_metrics
-
-def corrected_paired_test(scores_a, scores_b, test_train_ratio: float) -> dict:
-    """
-    Corrected paired t-test (Nadeau & Bengio, 2003) for two models scored on the same CV folds.
-    Folds share most of their training rows, so their scores are correlated and the plain
-    t-test is overconfident; the variance of the differences is inflated by `test_train_ratio`
-    (validation rows / training rows per fold: 1 / (k - 1) for k-fold).
-
-    Returns the mean difference (a - b), the folds where a scores higher, t and the two-sided
-    p-value.
-    """
-    diff = np.asarray(scores_a, dtype=float) - np.asarray(scores_b, dtype=float)
-    k = len(diff)
-    se = np.sqrt((1 / k + test_train_ratio) * diff.var(ddof=1))
-    t = float(diff.mean() / se) if se > 0 else 0.0
-    p_value = float(2 * stats.t.sf(abs(t), df=k - 1))
-    return {"mean_diff": float(diff.mean()), "wins": f"{int((diff > 0).sum())}/{k}", "t": t, "p_value": p_value}
-

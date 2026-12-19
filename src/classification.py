@@ -1,14 +1,14 @@
 """Classification pipeline: data split, preprocessing, feature selection and models.
-Adapted from my week 2-8 ETAI-Pipeline (src/preprocessing.py and src/model.py)."""
+Adapted from the course's ETAI-Pipeline (weeks 2-8: src/preprocessing.py and src/model.py)."""
 import numpy as np
 import pandas as pd
 from sklearn.base import BaseEstimator
 from sklearn.compose import ColumnTransformer
-from sklearn.ensemble import RandomForestRegressor
 from sklearn.experimental import enable_iterative_imputer   # noqa: F401
 from sklearn.dummy import DummyClassifier
 from sklearn.ensemble import (
     AdaBoostClassifier, GradientBoostingClassifier, HistGradientBoostingClassifier, RandomForestClassifier,
+    RandomForestRegressor,
 )
 from sklearn.feature_selection import SelectFromModel, SelectKBest, SelectorMixin, f_classif
 from sklearn.impute import IterativeImputer, KNNImputer, SimpleImputer
@@ -34,7 +34,7 @@ def split_features_target(df: pd.DataFrame, config: dict):
     return X, y
 
 
-def time_holdout_split(df: pd.DataFrame, date_column: str, holdout_fraction: float): #replacing slit_dev_test
+def time_holdout_split(df: pd.DataFrame, date_column: str, holdout_fraction: float):
     """sorts by date and returns (development, holdout): the most recent holdout_fraction
     of rows is the hold-out, locked until the final evaluation (test.csv is later in time too)."""
     df = df.sort_values(date_column, kind="stable").reset_index(drop=True)  # 80% dev / 20% hold-out
@@ -59,7 +59,8 @@ class DayGapSplit:
 
 
 def make_cv(cv_config: dict):
-    return DayGapSplit(cv_config["n_splits"], cv_config.get("gap_days", 0))
+    """DayGapSplit from a `cv` block of the config (`test_size`, optional: rows of each validation block)."""
+    return DayGapSplit(cv_config["n_splits"], cv_config.get("gap_days", 0), test_size=cv_config.get("test_size"))
 
 
 #preprocessing

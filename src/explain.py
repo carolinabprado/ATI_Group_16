@@ -1,4 +1,5 @@
-"""SHAP, global and per customer explanations."""
+"""Explanations as in class (week 13, 14_explanations): permutation importance and SHAP (global),
+SHAP and LIME (per purchase)."""
 
 import os
 
@@ -8,6 +9,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import shap
+from lime.lime_tabular import LimeTabularExplainer
 from sklearn.base import clone
 from sklearn.inspection import permutation_importance
 
@@ -74,6 +76,49 @@ def shap_explanation(pipeline, X, X_background, n_background: int = 100, random_
         explanation = explanation[:, :, 1]
     return explanation
 
+def lime_explanations(pipeline, X_background, X_rows, preprocessing_config: dict, mode: str = "classification",
+                      num_features: int = 5, random_state=None) -> list:
+    """
+    One LIME explanation per row of `X_rows` (class function): LIME samples fake purchases around the row
+    (spread taken from `X_background`), asks the WHOLE pipeline for their prediction and fits a small
+    weighted linear model with `num_features` rules. LIME cannot sample gaps, so they are filled first
+    (median, or the most frequent category).
+    Not in class: `mode="regression"` explains the predicted spend in EUR. The history columns are made
+    inside the pipeline from customer and date, so those two stay fixed and LIME only varies the raw features.
+    """
+    columns = preprocessing_config["numeric_features"] + preprocessing_config["categorical_features"]
+    categorical = preprocessing_config["categorical_features"]
+    fixed = [c for c in X_rows.columns if c not in columns]
+    # categories from the background AND the rows: a category may not be in the background
+    categories = {c: list(pd.Categorical(pd.concat([X_background[c], X_rows[c]]).dropna()).categories)
+                  for c in categorical}
+
+    def encode(X):                                      # LIME needs numbers: categories become codes
+        out = X[columns].copy()
+        for c in categorical:
+            out[c] = out[c].fillna(X_background[c].mode()[0]).map({v: i for i, v in enumerate(categories[c])})
+        return out.fillna(X_background[columns].median(numeric_only=True)).to_numpy(dtype=float)
+
+    def predict_for(row):
+        def predict(codes):                             # codes back to categories, then the whole pipeline
+            X = pd.DataFrame(codes, columns=columns)
+            for c in categorical:
+                X[c] = [categories[c][int(round(code))] for code in X[c]]
+            for c in fixed:                             # customer, date...: the same for every fake purchase
+                X[c] = row[c]
+            X = X[list(X_rows.columns)]
+            return pipeline.predict_proba(X) if mode == "classification" else pipeline.predict(X)
+        return predict
+
+    explainer = LimeTabularExplainer(
+        encode(X_background), feature_names=columns, mode=mode,
+        class_names=["no", "yes"] if mode == "classification" else None,
+        categorical_features=[columns.index(c) for c in categorical],
+        categorical_names={columns.index(c): categories[c] for c in categorical}, random_state=random_state)
+    return [explainer.explain_instance(code, predict_for(X_rows.iloc[i]), num_features=num_features)
+            for i, code in enumerate(encode(X_rows))]
+
+
 def group_by_variable(explanation, pipeline, X: pd.DataFrame, categorical: list) -> shap.Explanation:
     """
     Not a class function, but the class rule: one variable split in several columns (here by the
@@ -87,17 +132,52 @@ def group_by_variable(explanation, pipeline, X: pd.DataFrame, categorical: list)
                             feature_names=list(totals.columns))
 
 
+def score_change(metric: str) -> str:
+    """How a shuffled column hurts the score, in words. sklearn's error scores are negated (neg_...),
+    so for them the score gets WORSE when the error goes UP."""
+    return "increase in the RMSE (EUR)" if metric == "neg_root_mean_squared_error" else f"drop in {metric}"
+
+
 def plot_rankings(table: pd.DataFrame, metric: str, path: str, unit: str = "the probability") -> None:
     """Saves the two global rankings side by side: permutation importance and mean |SHAP|."""
     table = table.iloc[::-1]
     fig, (left, right) = plt.subplots(1, 2, sharey=True, figsize=(11, 0.4 * len(table) + 1.6))
     left.barh(table.index, table["importance"].fillna(0), xerr=table["std"].fillna(0), color="#2a78d6")
     left.axvline(0, color="grey", linewidth=0.8)
-    left.set_xlabel(f"drop in {metric} when the column is shuffled")
+    left.set_xlabel(f"{score_change(metric)} when the column is shuffled")
     left.set_title("Permutation importance: helps the model be right")
     right.barh(table.index, table["mean_abs_shap"].fillna(0), color="#eb6834")
     right.set_xlabel(f"mean |SHAP| (change in {unit})")
     right.set_title("SHAP: moves the predictions")
+    fig.tight_layout()
+    fig.savefig(path, dpi=150)
+    plt.close(fig)
+
+
+def plot_person(row_id, prediction: float, base_value: float, contributions: pd.Series, values: pd.Series,
+                lime, path: str, what: str = "probability", fmt: str = ".2f", max_features: int = 8) -> None:
+    """
+    Saves one purchase's SHAP contributions (red up, blue down) and LIME weights (green up, red down)
+    side by side. `values` are the purchase's values, by feature, shown next to the SHAP names.
+    """
+    top = contributions.reindex(contributions.abs().sort_values(ascending=False).index)[:max_features][::-1]
+    top.index = [f"{name} = {values[name]}" for name in top.index]
+    rules = pd.Series(dict(lime.as_list()))[::-1]
+    local = float(np.ravel(lime.local_pred)[0])
+    fig, (left, right) = plt.subplots(1, 2, figsize=(14, 0.45 * max(len(top), len(rules)) + 1.8))
+    bars = left.barh(top.index, top.values, color=np.where(top.values > 0, "#d6336c", "#2a78d6"))
+    left.bar_label(bars, labels=[f"{v:+{fmt}}" for v in top.values], padding=3)
+    left.axvline(0, color="grey", linewidth=0.8)
+    left.set_xlabel(f"contribution to the {what}")
+    left.set_title(f"SHAP: average {base_value:{fmt}} -> this purchase {prediction:{fmt}}", fontsize=10)
+    bars = right.barh(rules.index, rules.values, color=np.where(rules.values > 0, "#2f9e44", "#e03131"))
+    right.bar_label(bars, labels=[f"{v:+{fmt}}" for v in rules.values], padding=3)
+    right.axvline(0, color="grey", linewidth=0.8)
+    right.set_xlabel("weight in LIME's local linear model")
+    right.set_title(f"LIME: local model {local:{fmt}}, fidelity R2 {lime.score:.2f}", fontsize=9, loc="right")
+    for ax in (left, right):
+        ax.margins(x=0.3)
+    fig.suptitle(f"Purchase {row_id}: {what} {prediction:{fmt}}", fontweight="bold")
     fig.tight_layout()
     fig.savefig(path, dpi=150)
     plt.close(fig)
@@ -128,7 +208,7 @@ def explain_global(pipeline, X, y, cv, config: dict, out_dir: str, top: int = 15
 
     best = importances.head(top)[::-1]
     ax = best["importance"].plot.barh(xerr=best["std"], color="#2a78d6", figsize=(9, 6))
-    ax.set_xlabel(f"drop in {metric} when the column is shuffled")
+    ax.set_xlabel(f"{score_change(metric)} when the column is shuffled")
     ax.set_title("Permutation importance (validation rows of each fold)")
     plt.tight_layout()
     plt.savefig(os.path.join(out_dir, "permutation_importance.png"), dpi=150)
@@ -145,7 +225,7 @@ def explain_global(pipeline, X, y, cv, config: dict, out_dir: str, top: int = 15
     table = table.sort_values("importance", ascending=False)
     plot_rankings(table.head(top), metric, os.path.join(out_dir, "rankings.png"), unit)
     return ("\nGlobal explanations of the final model\n"
-            f"Permutation importance: drop in {metric} on the validation rows of each fold.\n"
+            f"Permutation importance: {score_change(metric)} on the validation rows of each fold.\n"
             f"mean |SHAP|: average change in {unit}, on {len(sample)} development rows.\n"
             + table.to_string(float_format=lambda v: f"{v:.4f}", na_rep="")
             + f"\nPlots: {out_dir}\n")
@@ -154,8 +234,9 @@ def explain_global(pipeline, X, y, cv, config: dict, out_dir: str, top: int = 15
 def explain_rows(pipeline, X, rows: pd.DataFrame, config: dict, out_dir: str,
                  task: str = "classification") -> str:
     """
-    Explains each row of `rows` (its index names the files) with a SHAP waterfall, saved to
-    `out_dir`, and returns a report. `X` gives the background: what "an average purchase" looks like.
+    Explains each row of `rows` (its index names the files) with a SHAP waterfall, a LIME plot and both
+    side by side, saved to `out_dir`, and returns a report with both explanations. `X` gives the
+    background: what "an average purchase" looks like.
     """
     if rows.empty:
         return ""
@@ -166,25 +247,38 @@ def explain_rows(pipeline, X, rows: pd.DataFrame, config: dict, out_dir: str,
 
     explanation = shap_explanation(pipeline, rows, X, explain_config.get("n_background", 100), seed, task)
     explanation = group_by_variable(explanation, pipeline, rows, categorical)
+    limes = lime_explanations(pipeline, X, rows, config[task]["preprocessing"], task,
+                              explain_config.get("lime_num_features", 5), seed)
     if task == "classification":
         predictions, what, fmt = pipeline.predict_proba(rows)[:, 1], "probability", ".3f"
     else:                                   # the expected spend, in EUR
         predictions, what, fmt = pipeline.predict(rows), "expected spend (EUR)", ",.0f"
 
     report = f"\nLocal explanations ({what})\n"
-    for i, row_id in enumerate(rows.index):
+    for i, (row_id, lime) in enumerate(zip(rows.index, limes)):
         person = explanation[i]
         shap.plots.waterfall(person, max_display=10, show=False)
         plt.gcf().suptitle(f"SHAP: purchase {row_id}, {what} {predictions[i]:{fmt}}", y=1.02)
         plt.savefig(os.path.join(out_dir, f"shap_waterfall_{row_id}.png"), dpi=150, bbox_inches="tight")
         plt.close("all")
 
+        lime.as_pyplot_figure()
+        plt.gcf().suptitle(f"LIME: purchase {row_id}, {what} {predictions[i]:{fmt}}")
+        plt.tight_layout()
+        plt.savefig(os.path.join(out_dir, f"lime_{row_id}.png"), dpi=150)
+        plt.close("all")
+
         contributions = pd.Series(explanation.values[i], index=explanation.feature_names)
+        plot_person(row_id, predictions[i], explanation.base_values[i], contributions,
+                    pd.Series(person.data, index=person.feature_names), lime,
+                    os.path.join(out_dir, f"person_{row_id}.png"), what, ".2f" if task == "classification" else ",.0f")
         top = contributions.reindex(contributions.abs().sort_values(ascending=False).index)[:5]
         report += (f"\nPurchase {row_id}: {what} {predictions[i]:{fmt}}\n"
                    f"  SHAP (base {explanation.base_values[i]:{fmt}} + contributions = {what}):\n"
-                   + "".join(f"    {name:<30s} {value:+{fmt}}\n" for name, value in top.items()))
-    return report + f"\nPlots: {out_dir}\n"
+                   + "".join(f"    {name:<30s} {value:+{fmt}}\n" for name, value in top.items())
+                   + f"  LIME (local linear model {float(np.ravel(lime.local_pred)[0]):{fmt}}, fidelity R2 {lime.score:.2f}):\n"
+                   + "".join(f"    {rule:<44s} {weight:+{fmt}}\n" for rule, weight in lime.as_list()))
+    return report + f"\nPlots: {out_dir} (person_<id>.png: SHAP and LIME side by side)\n"
 
 def explain_purchase(pipeline, X_background, row: pd.DataFrame, config: dict) -> str:
     """The things that moved this one purchase's probability the most (SHAP, in percentage points)."""

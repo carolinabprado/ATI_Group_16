@@ -9,21 +9,21 @@ raw data -> clean (src/data.py) -> drop columns -> join clientes.csv -> engineer
 -> refit on ALL training rows -> models/regressor.joblib
 -> scoreboard row (reports/regression_runs.csv) + full report (reports/regression/)
 """
+
 import os
 import shutil
 import tempfile
 from datetime import datetime
 
 import joblib
-from src.train_classification import prepare_rows
-from src.classification import  time_holdout_split
-from src.regression import build_regression_pipeline, regression_rows,  split_features_target, make_cv
-from src.data import drop_columns, join_customers, load_clean
+
+from src.classification import make_cv, time_holdout_split
+from src.data import load_clean, prepare_rows
 from src.evaluate import build_scorers, cross_validate_pipeline, cv_report, oof_regression_report, flip_neg_scores, SHORT_NAMES
-from src.features import add_features
+from src.explain import explain_global, explain_rows
+from src.regression import build_regression_pipeline, regression_rows, split_features_target
 from src.results import save_run, save_scores
 from src.tuning import nested_cross_validate, tune_pipeline, tuning_report
-from src.explain import explain_global, explain_rows
 
 
 def train_regression(config: dict) -> None:
