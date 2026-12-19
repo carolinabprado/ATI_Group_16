@@ -1,6 +1,7 @@
 # environments
 venv/
 .venv/
+.vscode/
 __pycache__/
 *.pyc
 .ipynb_checkpoints/
@@ -10,6 +11,8 @@ __pycache__/
 models/*
 !models/.gitkeep
 outputs/**/*.csv
+!outputs/submissions/submission.csv
+!outputs/submissions/regression_predictions.csv
 outputs/figures/*
 outputs/dashboard/*.html
 !outputs/**/.gitkeep
