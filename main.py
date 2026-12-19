@@ -1,6 +1,7 @@
 """
 Command-line entry point.
 
+    python main.py clean
     python main.py train --task classification
     python main.py train --task regression
     python main.py predict
@@ -21,6 +22,8 @@ def main():
     parser = argparse.ArgumentParser(description="ETAI 2026/27 group project pipeline")
     sub = parser.add_subparsers(dest="command", required=True)
 
+    sub.add_parser("clean", help="raw data -> cleaned files in data/processed/ (for consultation)")
+
     train = sub.add_parser("train", help="raw data -> saved model")
     train.add_argument("--task", choices=["classification", "regression"], required=True)
 
@@ -34,6 +37,11 @@ def main():
     parser.add_argument("--config", default="config.yaml")
     args = parser.parse_args()
     config = load_config(args.config)
+
+    if args.command == "clean":
+        from src.data import save_clean
+        save_clean(config)
+        return
 
     if args.command == "train" and args.task == "classification":
         from src.train_classification import train_classification

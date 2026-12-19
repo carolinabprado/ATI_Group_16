@@ -6,6 +6,8 @@ data:
   train: "data/raw/train.csv"
   test: "data/raw/test.csv"
   customers: "data/raw/clientes.csv"        # optional, joined on customer_id
+  processed: "data/processed/"               # python main.py clean writes the cleaned files here (the pipeline itself cleans in memory)
+  cleaning_report: "reports/cleaning_report.csv"   # what the cleaning changed, written by python main.py clean
   id_column: "ID"
   customer_column: "customer_id"
   date_column: "purchase_date"

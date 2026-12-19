@@ -1,4 +1,6 @@
 """Load train/test/clientes, clean them, join."""
+import os
+
 import pandas as pd
 
 from src.cleaning import clean_customers, clean_dataset, drop_duplicate_rows, drop_empty_rows
@@ -38,6 +40,24 @@ def load_clean(config: dict):
     ])
     report = pd.concat([structural, report], ignore_index=True)[["dataset", "step", "column", "rows"]]
     return train.reset_index(drop=True), test.reset_index(drop=True), clean_customers(customers), report
+
+
+def save_clean(config: dict) -> None:
+    """`python main.py clean`: writes the cleaned train, test and clientes files and the cleaning report.
+    For consultation only: train, predict, client and dashboard clean the raw files in memory every time
+    (`load_clean`) and never read these files. The columns are those of the raw files, before the column
+    drop, the join with clientes.csv and the engineered features."""
+    train, test, customers, report = load_clean(config)
+    folder = config["data"]["processed"]
+    os.makedirs(folder, exist_ok=True)
+    for name, df in [("train_clean.csv", train), ("test_clean.csv", test), ("clientes_clean.csv", customers)]:
+        path = os.path.join(folder, name)
+        df.to_csv(path, index=False, lineterminator="\n")
+        print(f"{len(df):>5} rows -> {path}")
+    path = config["data"]["cleaning_report"]
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    report.to_csv(path, index=False, lineterminator="\n")
+    print(f"{len(report):>5} steps -> {path}")
 
 
 def drop_columns(df: pd.DataFrame, config: dict) -> pd.DataFrame:
