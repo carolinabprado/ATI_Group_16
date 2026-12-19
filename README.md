@@ -59,7 +59,7 @@ For each purchase, the pipeline predicts whether the customer buys again within 
 
 ## Setup
 
-Requires **Python 3.12**. Tested on Windows 11 (Python 3.12.6). [TO FILL AFTER THE TEST: macOS version and Python]
+Requires **Python 3.12**. Tested on Windows 11 (Python 3.12.6) and macOS 26.6.2 (Python 3.12.8).
 
 **Mac / Linux**
 ```bash
@@ -93,7 +93,7 @@ python main.py dashboard                      # outputs/dashboard/dashboard.html
 (On Windows use the same commands; `python3` may be `python`.)
 
 - `predict` writes `outputs/submissions/submission.csv` (`ID`, `repeat_purchase_90d`) and `outputs/submissions/regression_predictions.csv` (the expected spend of the purchases predicted to return).
-- Every choice (model, threshold, search spaces, feature groups) is in `config.yaml`; no code needs to change. The seed is fixed: a fresh clone on Windows reproduced the numbers here exactly.
+- Every choice (model, threshold, search spaces, feature groups) is in `config.yaml`; no code needs to change. The seed is fixed: a fresh clone on Windows reproduced the numbers here exactly. On macOS the tuning (Optuna and XGBoost) lands on slightly different settings, so a fresh run gives close but not identical results (classification ROC-AUC 0.786 against 0.789, regression RMSE 1,916 against 1,894, and 35 of the 986 classification labels change); the files in `outputs/submissions/` are the ones from the final run that was submitted to Kaggle.
 - Each `train` adds a row to `reports/*_runs.csv` and a report to `reports/`. Yellow warnings during `train` are expected and harmless: the earliest purchases (July 2015) have no customer history yet, so a few history columns are empty in the first small tuning folds, and the iterative imputer reaches its iteration limit.
 
 ## Data exploration and cleaning
