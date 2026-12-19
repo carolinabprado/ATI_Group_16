@@ -1,5 +1,4 @@
-"""Saving each run: one row on the scoreboard CSV + the full text report.
-Adapted from the course's ETAI-Pipeline src/results.py (week 7)."""
+"""Saving each run: one row on the scoreboard CSV + the full text report."""
 
 import os
 

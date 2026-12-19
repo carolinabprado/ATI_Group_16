@@ -2,7 +2,7 @@
 Cleaning: empty rows, duplicates, invalid values, impossible combinations.
 
 Every rule here was found in notebooks/01_eda_cleaning.ipynb and is driven by the
-`cleaning:` block of config.yaml. Same design as the week 3/4 pipeline:
+`cleaning:` block of config.yaml. Design:
 
   - `clean_dataset` is ROW-PRESERVING and TARGET-FREE. It only looks at one row at a time
     (never at other rows, never at the targets), so it is safe on test.csv and on a single

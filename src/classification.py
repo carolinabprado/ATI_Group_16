@@ -1,5 +1,4 @@
-"""Classification pipeline: data split, preprocessing, feature selection and models.
-Adapted from the course's ETAI-Pipeline (weeks 2-8: src/preprocessing.py and src/model.py)."""
+"""Classification pipeline: data split, preprocessing, feature selection and models."""
 import numpy as np
 import pandas as pd
 from sklearn.base import BaseEstimator
@@ -70,7 +69,7 @@ _ENCODERS = {
                                              sparse_output=False),
     "ordinal": lambda min_freq: OrdinalEncoder(handle_unknown="use_encoded_value", unknown_value=-1),
 }
-# week 10: numeric imputers, one per `numeric_strategy` (scaled first, then imputed)
+# numeric imputers, one per `numeric_strategy` (scaled first, then imputed)
 _NUMERIC_IMPUTERS = {
     "median": lambda cfg, seed: SimpleImputer(strategy="median", add_indicator=cfg.get("missing_indicators", False)),
     "knn": lambda cfg, seed: KNNImputer(n_neighbors=cfg.get("n_neighbors", 5)),
@@ -91,7 +90,7 @@ def build_preprocessor(preprocessing_config: dict) -> ColumnTransformer:
     strategy = preprocessing_config.get("numeric_strategy", "median")
     if strategy not in _NUMERIC_IMPUTERS:
         raise ValueError(f"Unknown numeric_strategy: {strategy}. Options: {list(_NUMERIC_IMPUTERS)}")
-    numeric_pipeline = Pipeline([                     # week 10: scale first, then impute
+    numeric_pipeline = Pipeline([                     # scale first, then impute
         ("scale", scaler),
         ("impute", _NUMERIC_IMPUTERS[strategy](preprocessing_config, preprocessing_config.get("random_state"))),
     ])

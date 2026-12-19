@@ -1,6 +1,6 @@
 """
 Evaluation: time-ordered cross-validation of the whole pipeline, scored on several metrics,
-with out-of-fold probabilities. Adapted from ETAI-Pipeline src/evaluate.py (weeks 4 and 7).
+with out-of-fold probabilities.
 """
 import numpy as np
 import pandas as pd

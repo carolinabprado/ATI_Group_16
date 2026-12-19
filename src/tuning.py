@@ -1,7 +1,7 @@
 """
-Hyperparameter tuning (week 5) -- an Optuna study on the development set, every candidate
+Hyperparameter tuning -- an Optuna study on the development set, every candidate
 scored by CV of the whole pipeline, plus nested CV for an honest score of the procedure.
-From week 7 tuning maximises the selection metric's scorer, and nested CV scores every metric.
+Tuning maximises the selection metric's scorer, and nested CV scores every metric.
 """
 import numpy as np
 import pandas as pd

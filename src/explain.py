@@ -1,4 +1,4 @@
-"""Explanations as in class (week 13, 14_explanations): permutation importance and SHAP (global),
+"""Explanations: permutation importance and SHAP (global),
 SHAP and LIME (per purchase)."""
 
 import os
@@ -23,7 +23,7 @@ def input_columns(preprocessing_config: dict) -> list:
 
 def model_input(pipeline, X: pd.DataFrame) -> pd.DataFrame:
     """The rows as the model receives them (every step before the model applied), with readable names."""
-    # in class the whole pipeline gives the names; here the "history" step has none, so we ask "prep"
+    # the "history" step has no feature names, so we ask the "prep" step for them
     names = [name.split("__", 1)[-1] for name in pipeline.named_steps["prep"].get_feature_names_out()]
     if "select" in pipeline.named_steps:
         names = pipeline.named_steps["select"].get_feature_names_out(names)
@@ -39,7 +39,7 @@ def permutation_importances(pipeline, X, y, cv, scoring: str, columns: list, n_r
     drops = []
     for train_idx, val_idx in cv.split(X, y):
         fitted = clone(pipeline).fit(X.iloc[train_idx], y.iloc[train_idx])
-        # not in class: the history columns are created inside the pipeline, so we run that step
+        # the history columns are created inside the pipeline, so we run that step
         # first, shuffle its output, and let the remaining steps predict
         X_val, rest = X.iloc[val_idx], fitted
         if "history" in fitted.named_steps:
@@ -79,11 +79,11 @@ def shap_explanation(pipeline, X, X_background, n_background: int = 100, random_
 def lime_explanations(pipeline, X_background, X_rows, preprocessing_config: dict, mode: str = "classification",
                       num_features: int = 5, random_state=None) -> list:
     """
-    One LIME explanation per row of `X_rows` (class function): LIME samples fake purchases around the row
+    One LIME explanation per row of `X_rows`: LIME samples fake purchases around the row
     (spread taken from `X_background`), asks the WHOLE pipeline for their prediction and fits a small
     weighted linear model with `num_features` rules. LIME cannot sample gaps, so they are filled first
     (median, or the most frequent category).
-    Not in class: `mode="regression"` explains the predicted spend in EUR. The history columns are made
+    With `mode="regression"` it explains the predicted spend in EUR. The history columns are made
     inside the pipeline from customer and date, so those two stay fixed and LIME only varies the raw features.
     """
     columns = preprocessing_config["numeric_features"] + preprocessing_config["categorical_features"]
@@ -121,8 +121,8 @@ def lime_explanations(pipeline, X_background, X_rows, preprocessing_config: dict
 
 def group_by_variable(explanation, pipeline, X: pd.DataFrame, categorical: list) -> shap.Explanation:
     """
-    Not a class function, but the class rule: one variable split in several columns (here by the
-    one-hot encoder) has its SHAP values added up. `data` gets the original values of each row.
+    One variable split in several columns (here by the one-hot encoder) has its SHAP values added up.
+    `data` gets the original values of each row.
     """
     original = pipeline.named_steps["history"].transform(X) if "history" in pipeline.named_steps else X
     names = [next((c for c in categorical if name.startswith(c + "_")), name) for name in explanation.feature_names]

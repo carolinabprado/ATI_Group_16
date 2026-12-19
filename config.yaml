@@ -136,7 +136,7 @@ classification:
     enabled: true
     n_trials: 30
     n_splits: 3
-    search_spaces:                     # the professor's ranges (week 5)
+    search_spaces:                     # search ranges
       decision_tree:
         model__max_depth: {type: int, low: 1, high: 20}
         model__min_samples_leaf: {type: int, low: 1, high: 200, log: true}
