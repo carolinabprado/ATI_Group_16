@@ -29,8 +29,8 @@ def main():
     client = sub.add_parser("client", help="predictions for one new purchase")
     client.add_argument("--input", required=True, help="JSON file with one purchase")
 
-    sub.add_parser("dashboard", help="predictions + LIME -> outputs/dashboard/dashboard.html (needs both trained models)")
-
+    sub.add_parser("dashboard", help="predictions + SHAP + LIME -> outputs/dashboard/dashboard.html (needs both trained models)")
+    
     parser.add_argument("--config", default="config.yaml")
     args = parser.parse_args()
     config = load_config(args.config)
