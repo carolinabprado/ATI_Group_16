@@ -82,6 +82,6 @@ def build_regression_pipeline(config, memory=None):
 
 
 def regression_rows(df, config):
-    """Remove the samples with tha target == 0(not reoffended) and those with target(reoffended) but with no values on regression target """
+    """The rows the regressor trains on: purchases that returned (repeat_purchase_90d == 1) and have a known spend_next_90d."""
     d = config["data"]
     return df[(df[d["target_classification"]] == 1) & df[d["target_regression"]].notna()]
